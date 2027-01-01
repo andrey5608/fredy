@@ -37,6 +37,7 @@ pnpm run build:frontend       # vite build → ui/public/
 pnpm test                     # Live tests (hits actual providers)
 pnpm test:offline             # Offline tests using HTML/JSON fixtures (fast, preferred)
 pnpm test:download-fixtures   # Re-download fresh provider HTML fixtures
+pnpm test:e2e                 # Browser tests of the interface, no backend, no database (see below)
 
 # Single test file
 TEST_MODE=offline pnpm exec vitest run test/provider/immoscout.test.js
@@ -51,6 +52,26 @@ TEST_PG_URL=postgres://postgres:postgres@localhost:5432/postgres TEST_MODE=offli
 # DB migrations
 pnpm migratedb
 ```
+
+### Browser tests (Playwright)
+
+`pnpm test:e2e` runs `test/playwright/*.spec.js` in Chromium against the built frontend, served by
+`vite preview` on port 4791 (`E2E_PORT` to change it). There is no backend and no database: every
+`/api` request is answered inside the browser by `test/playwright/support/mockApi.js` from the made
+up data in `fixtures.js`, with a session flag so signing in and out works. CI runs it as its own job.
+
+- Import `test`, `expect` and `open` from `support/test.js`, not from `@playwright/test`: that `test`
+  installs the mock on every page and fails the test on any uncaught exception in the page.
+  `test.use({ signedIn: false })` and `test.use({ theme: 'light' })` switch the fixture.
+- A page that asks for an endpoint without a handler gets a 404, and the request is listed as an
+  `unmocked` annotation in the report. Add a handler (shaped like the real route's answer, values
+  made up, nothing from a real installation) when a test depends on what it returns.
+- `layout.spec.js` measures the rules of "UI layout and spacing" in the rendered page: entries inside
+  the sidebar, trailing inset equal to the leading one, no sideways scrolling at 390, 768 and 1280px,
+  48px tabs on the phone. Extend it rather than adding a screenshot comparison.
+- The first local run needs `pnpm exec playwright install chromium`. The server is never reused: a
+  busy port fails the run, because a preview of another project on the same port once answered in
+  Fredy's place and every test ran against it.
 
 ### pnpm
 
@@ -549,6 +570,54 @@ One WebAuthn passkey per user (`user_passkey`, keyed by `user_id`), through `@si
 - You do **not** commit any changes, you do **not** create a new branch unless I told you so
 - No co-authors or AI attribution in commits and pull requests - see
   [Rules that come first](#rules-that-come-first)
+
+## UI layout and spacing
+
+Rules for every change to `ui/src`. They follow Material Design's spacing and touch target guidance,
+Meta's Horizon OS hit target guidance and WCAG; where a rule is Fredy's own, it says so.
+
+- **Spacing comes from the scale.** Gaps, padding and margins use the `@space-*` tokens in
+  `tokens.less` (4px steps, mostly 8px multiples, as Material lays out on an 8dp grid with 4dp for
+  small parts). A raw `px` for spacing needs a reason in a comment.
+- **Trailing content keeps the leading inset.** A count, badge, chevron or action at the end of a row
+  sits as far from the container's edge as the icon or label at its start, and never closer than
+  `@space-2` (8px) to a border, divider or the edge of a filled row. A row's highlight keeps the same
+  inset on both sides. Fredy's own rule, written after the sidebar counts ended up 2px from the
+  sidebar's hairline.
+- **Full width plus side padding means `box-sizing: border-box`.** There is no global reset. A
+  `<button>` is border-box by default, an `<a>` or a `<div>` is not, so turning a button into a link
+  makes it wider than its parent by its padding, and `overflow: hidden` on the parent hides the
+  mistake instead of showing it. `test/ui/boxSizing.test.js` fails on any rule with `width: 100%`
+  and side padding or a border that does not say `box-sizing: border-box`.
+- **Numbers line up.** Counts, prices, areas and other figures shown in a column or a list use
+  `font-variant-numeric: tabular-nums` and sit right-aligned, so 3 and 408 end on the same edge.
+  Fredy's own rule (typographic practice, not taken from Google or Meta).
+- **Touch targets.** On the phone layout every control is at least 48x48px, hit areas never overlap,
+  and separate controls keep at least 8px between them (Material; Meta uses 48dp too and asks for
+  non-overlapping hit areas). The segments of one bar, like the tab bar, may touch. The desktop
+  sidebar's denser rows are for a pointer; do not reuse them on a touch layout.
+- **Contrast.** Text meets WCAG AA: 4.5:1, 3:1 for large text and for the outline of a control, in
+  both themes (see Theming).
+- **Check more than one size.** Meta asks for layouts to be tried at their smallest, default and
+  largest size; here that is a phone (390px wide), a tablet (768px), a desktop (1280px and wider), the
+  sidebar expanded and collapsed, and both themes.
+
+## Reviewing a UI change
+
+A change to `ui/src` is not done, and a review of one is not done, until each of these has been looked
+at. Use the running app, not the source: the sidebar bug passed every reading of its stylesheet.
+1. Screenshots at the sizes above, saved under `.playwright-mcp/`.
+2. Measure instead of eyeballing where something comes near an edge: `getBoundingClientRect()` of
+   the element and of its container, minus the container's padding and border. Nothing may end past
+   the content box of an ancestor with `overflow: hidden`, and trailing content keeps the leading
+   inset.
+3. Spacing from tokens, numbers in tabular figures, touch targets on the phone layout, contrast in
+   both themes - the list in UI layout and spacing.
+4. `pnpm test:offline` (with `test/ui/boxSizing.test.js` and `test/ui/theme.test.js`) and
+   `pnpm test:e2e` (with `test/playwright/layout.spec.js`) pass. A new layout rule gets a
+   measurement in `layout.spec.js`.
+5. In a review, report a violation of these rules as a finding with the measured numbers (for
+   example "count ends 2px from the sidebar border, leading inset is 22px").
 
 ## Manual/visual verification
 

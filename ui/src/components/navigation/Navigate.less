@@ -100,6 +100,10 @@
     display: flex;
     align-items: center;
     gap: @space-3;
+    /* border-box, or the padding comes on top of the 100%: an entry is an anchor, not a button, so
+       the browser does not size it that way on its own. It ran 20px past the sidebar's edge, under
+       the hairline, and the counts sat 2px from it. test/ui/boxSizing.test.js holds every such rule. */
+    box-sizing: border-box;
     width: 100%;
     height: @nav-item;
     padding: 0 10px;
@@ -148,6 +152,8 @@
     flex: none;
     font-size: @text-xs;
     font-weight: 400;
+    /* Figures of one width, so 3 and 408 line up on their right edge down the column. */
+    font-variant-numeric: tabular-nums;
     color: @color-muted;
   }
 
@@ -198,6 +204,7 @@
     display: flex;
     align-items: center;
     gap: @space-3;
+    box-sizing: border-box;
     width: 100%;
     height: @nav-utility;
     padding: 0 10px;
