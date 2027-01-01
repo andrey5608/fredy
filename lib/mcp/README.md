@@ -29,14 +29,17 @@ Manually issued MCP tokens keep working alongside OAuth.
 
 ## Available Tools
 
-| Tool                    | Description                                                                    |
-| ----------------------- | ------------------------------------------------------------------------------ |
-| `list_jobs`             | List real estate search jobs with pagination and text filtering                |
-| `get_job`               | Get detailed information about a specific job                                  |
-| `list_listings`         | Search and list real estate listings with pagination, text search, and filters |
-| `get_listing`           | Get full details of a single listing                                           |
-| `calculate_financing`   | Work out whether a property is affordable, using a German mortgage model       |
+| Tool | Description                                                                    |
+|------|--------------------------------------------------------------------------------|
+| `list_jobs` | List real estate search jobs with pagination and text filtering                |
+| `get_job` | Get detailed information about a specific job                                  |
+| `list_listings` | Search and list real estate listings with pagination, text search, and filters |
+| `get_listing` | Get full details of a single listing, including its notes and a list of its documents |
+| `get_listing_document` | Read one document attached to a listing: a PDF as its text, an image shrunk to 1600px |
+| `calculate_financing` | Work out whether a property is affordable, using a German mortgage model       |
 | `get_current_date_time` | Gets the current date/time for the llm to be used                              |
+
+Documents never go out as stored. MCP clients do not reliably pass a binary PDF on to the model (Claude Desktop drops embedded resources, Claude Code writes them to disk), so `get_listing_document` reads a PDF's text on Fredy's side and sends that, at most about 40,000 characters per call; a longer document is read in parts with `fromPage`, and each answer names the page to continue from. Scanned PDFs carry no text, and the answer says so. Images are scaled to 1600px on their longer edge and sent as WebP, because an upload can be far larger than the 5 MB the Claude API accepts per image. Whatever cannot be sent points the user to the document in the web UI.
 
 ### Write tools
 
@@ -53,11 +56,54 @@ These change something. Each is annotated so a client can warn before calling it
 | `create_job_from_draft` | Create the job, once the user has confirmed the summary         | no          |
 | `discard_job_draft`     | Throw the interview away                                        | no          |
 
-Only `set_listing_notes` is marked destructive, and the rule is narrow on purpose: destructive means _this can overwrite or delete something the user wrote_. A watch flag and an in-memory draft are neither, and marking them destructive would train people to click straight through the prompt that guards the one that is.
+Only tools that can overwrite or delete something the user wrote beyond recovery are marked destructive, and the rule is narrow on purpose: destructive means *this can overwrite or delete something the user wrote*. A watch flag and an in-memory draft are neither, and marking them destructive would train people to click straight through the prompt that guards the one that is.
 
 Two note tools rather than one with a `mode` parameter, because the annotations are per tool: a single tool would have to be marked destructive, and Claude.ai would then confirm every harmless append.
 
 Watching uses `ensureWatch` / `deleteWatch`, never a toggle - a client that retries a failed `watch_listing` must not silently unwatch the listing.
+
+### Administering Fredy through MCP
+
+Jobs, notification channels, listings and the user's own core settings can be administered over MCP. Each tool calls the same service the matching web route calls - `lib/services/jobs/jobService.js`, `lib/services/channels/channelService.js`, `lib/services/listings/listingActionService.js`, `lib/services/settings/userSettingsService.js` (with `homeAddressService.js`) and `manualListingService.js` - so every rule a change is held to, from ownership to the demo-mode locks, is written once and applies to both. What the tools add is only what a model needs: confirmation before a destructive call, merging where a model cannot read back what it would replace, and answers that say what to do next. Not covered: restoring hidden listings, scam verdicts, address corrections and detail refetches, bulk deletes, attachments, application templates, the smaller display preferences, and everything admin-only (general settings, users, backups) - those stay in the web UI.
+
+A rule that runs through all of them: a model can only change what it can read back. Every replacing list (`providerUrls`, `homeAddresses`) is shown in full by the matching read tool, and what a model cannot be shown (channel secrets) or would only ever want to change a part of (the two profiles) is merged rather than replaced.
+
+**Jobs**
+
+| Tool | Description | Destructive |
+|------|-------------|-------------|
+| `run_job` | Run one job now, in the background | no |
+| `run_all_jobs` | Run every job the user is allowed to run | no |
+| `set_job_enabled` | Switch a job on or off | no |
+| `update_job` | Edit a job: read it with `get_job` first, pass only what changes, every list is the complete list (`get_job` shows each search URL, so one can be added by resending the rest) | no |
+| `delete_job` | Remove a job and all its listings, after `confirmed: true` | **yes** |
+
+Runs are carried out by the running Fredy server; the standalone stdio process refuses and says so, because it has no scheduler attached. Editing re-uses the interview's validation (URL resolution, channel permissions, currency agreement), which words a problem for a model, and refuses anything that would leave the job without a name, search, deal type or channel. The job is then stored through the web form's own save, which checks it again, and the job's drawn area filter is never touched.
+
+**Notification channels**
+
+| Tool | Description | Destructive |
+|------|-------------|-------------|
+| `list_channels` | The channels this user may attach to a job, with usage counts | read-only |
+| `list_adapters` | The notification types and the field definitions they take | read-only |
+| `create_channel` | Create a channel; field values are stored but never shown back | no |
+| `update_channel` | Rename or reconfigure; only the fields sent change, null removes an optional one | no |
+| `delete_channel` | Remove a channel no job uses, after `confirmed: true` | **yes** |
+| `test_channel` | Send one test listing through a stored channel | no |
+
+Channel secrets (tokens, feed urls) are never serialised back - not masked, simply never sent. Because a model never sees them, `update_channel` merges where the web form replaces: changing a chat id never needs the token again. Everything else is the web form's save: a field name the adapter does not have is refused (under a merge, a typo would otherwise be stored beside the real field and change nothing), and so is a channel left without a field it needs. A channel still used by a job cannot be deleted, and the answer names the jobs - before the user is asked to confirm, since no answer would change it.
+
+Creating a channel does mean the user hands its credentials to the model - a bot token pasted into the chat sits in the model provider's history. Anyone who would rather not can create the channel in the web UI and attach it over MCP.
+
+**Listings and settings**
+
+| Tool | Description | Destructive |
+|------|-------------|-------------|
+| `set_listing_status` | Mark a listing applied, rejected or accepted (which also watches it, as in the web UI), or clear it | no |
+| `add_listing_by_url` | Store a single pasted advert under a job the user names | no |
+| `delete_listing` | Hide a listing (default) or remove it permanently with `hard: true`, hidden or not | **yes** |
+| `get_user_settings` | Read language, theme, addresses, and both profiles in full | read-only |
+| `update_user_settings` | Change any of those; the profiles are merged key by key, null on a key removes it | no |
 
 ### Creating a job by interview
 
@@ -78,13 +124,23 @@ Details worth knowing:
 - Every list field is the **complete list**, replacing the previous one. An LLM asked to "add one more" reliably resends the whole list and much less reliably works out a delta.
 - An update that gets one field wrong applies **none** of it and reports every problem at once.
 - Everything is re-validated from scratch at creation time. A channel can be made private, an address renamed or a shared user deleted while the interview is running; the interview is not an authorization.
-- Out of scope, deliberately: **area filters** (a polygon is drawn, not described - the created-job response says where to add one), editing or deleting existing jobs, creating notification channels (their secrets must not travel through an LLM), and triggering a run.
+- Out of scope, deliberately: **area filters** (a polygon is drawn, not described - the created-job response and every edit say where to add one). Everything else the web UI does to a job, a channel, a listing or the user's settings has a tool; see "Administering Fredy through MCP" above.
 
 Example prompts:
 
 > "Create a new search for two-bedroom flats to rent in Cologne on ImmoScout, notify me on Telegram."
 
 > "Add a note to listing abc123: viewing on Tuesday at 6, agent said pets are fine."
+
+### Turning the server or single tools off
+
+Every user decides for their own account under **Settings → MCP server**. The server is on by default, with every tool.
+
+- **The server switch.** Turned off, `/api/mcp` answers this user with `403` on every request, sessions that are already open included, and the stdio transport refuses to start for their token. Nothing is deleted: tokens and OAuth connections keep existing and work again once the switch is back on.
+- **One switch per tool.** A tool turned off is left out of `tools/list`, and a client with an open session gets `notifications/tools/list_changed`. A call that still names it is refused.
+- **Where it is enforced.** `authenticateToolCall` (`mcpAuthentication.js`) refuses both cases, for every transport, so nothing depends on a client honouring the trimmed list. The list itself is trimmed by `applyMcpToolSettings` (`mcpAdapter.js`), which the HTTP route runs on every request and the stdio transport on every message.
+- **What the page shows.** The tools come from the server: `GET /api/user/mcp-server` answers with every registered tool, its title, its description and its `readOnlyHint`, read off the same registrations clients see. The UI keeps no list of its own, so a new tool shows up on the page as it is added here.
+- **How it is stored.** One user setting, `mcp_server`, holding `{ enabled, disabledTools }`. The tools turned *off* are stored, not the ones that are on, so a tool added in a later release starts out on.
 
 ### Tool Details
 
@@ -112,10 +168,17 @@ Response: markdown table with columns ID, Name, Enabled, Active Listings. Includ
 - `createdBefore` (number, optional) - Only include listings created at or before this unix timestamp in milliseconds (e.g. `1772008362564`).
 - `minPrice` (number, optional) - Only include listings with price >= this value (e.g. `500`). Numeric, no currency symbol.
 - `maxPrice` (number, optional) - Only include listings with price <= this value (e.g. `1500`). Numeric, no currency symbol.
-- `sortField` (string, optional) - Sort by: created_at, price, size, provider, title, is_active
+- `currency` (string, optional) - Only include listings priced in this ISO 4217 code (e.g. `EUR`, `CHF`). Needed for a price or price per m² bound when the listings span several currencies; without it such a bound is refused.
+- `minPricePerSqm` / `maxPricePerSqm` (number, optional) - Bounds on the asking price per square metre of living space, in the currency of the price.
+- `minSize` / `maxSize` (number, optional) - Bounds on the living space in square metres.
+- `minRooms` / `maxRooms` (number, optional) - Bounds on the room count. Half rooms count as they are (e.g. `2.5`).
+- `places` (string[], optional, at most 20) - Only include listings whose address names one of these places, each matched as a whole word ignoring case, so `Bilk` does not match `Unterbilk`. The same rule as a job's excluded locations.
+
+A listing that does not state a bounded figure (no price, no size, no rooms, no address) drops out as soon as that figure is bounded.
+- `sortField` (string, optional) - Sort by: published_at, created_at, price, price_per_sqm, size, provider, title, is_active. Listings without a value come last in either direction.
 - `sortDir` (string, optional) - Sort direction: asc or desc
 
-Response: markdown table with columns ID, Title, Address, Price, Size, Provider, Active, Created, Job. Includes summary and pagination info. Use `get_listing` for full details.
+Response: markdown table with columns ID, Title, Address, Price, Deal, Size, Rooms, Provider, Internet, Active, Status, Listed, Found, Job. Includes summary and pagination info. Use `get_listing` for full details.
 
 > **Note:** All timestamps are **unix timestamps in milliseconds** (e.g. `1772008362564`), not seconds.
 
@@ -162,7 +225,7 @@ The stdio transport communicates over stdin/stdout and is ideal for local LLM to
 ```bash
 MCP_TOKEN=fredy_<your-token> node mcp/stdio.js
 # or
-MCP_TOKEN=fredy_<your-token> yarn mcp:stdio
+MCP_TOKEN=fredy_<your-token> pnpm mcp:stdio
 ```
 
 ### Testing with MCP Inspector
@@ -170,7 +233,7 @@ MCP_TOKEN=fredy_<your-token> yarn mcp:stdio
 The [MCP Inspector](https://github.com/modelcontextprotocol/inspector) lets you interactively test your MCP server in a browser UI.
 
 ```bash
-npx @modelcontextprotocol/inspector -e MCP_TOKEN=fredy_<your-token> -- node mcp/stdio.js
+pnpm dlx @modelcontextprotocol/inspector -e MCP_TOKEN=fredy_<your-token> -- node mcp/stdio.js
 ```
 
 Once the inspector is running, open the URL shown in your terminal (usually `http://localhost:6274`). You can then:
@@ -237,7 +300,7 @@ The LLM will automatically call the appropriate Fredy MCP tools and present the 
    {
      "mcpServers": {
        "fredy": {
-         "command": "/opt/homebrew/opt/node@22/bin/node",
+         "command": "/opt/homebrew/opt/node@24/bin/node",
          "args": ["/absolute/path/to/fredy/lib/mcp/stdio.js"],
          "env": {
            "MCP_TOKEN": "fredy_<your-token>"
@@ -252,7 +315,7 @@ The LLM will automatically call the appropriate Fredy MCP tools and present the 
    > **Important:** Claude Desktop launches with a restricted `PATH` and often cannot find `node` by name. Always use the **full absolute path** to the node binary. Find yours by running `which node` in a terminal. Common locations:
    >
    > - Homebrew (default): `/opt/homebrew/bin/node`
-   > - Homebrew (versioned, e.g. node@22): `/opt/homebrew/opt/node@22/bin/node`
+   > - Homebrew (versioned, e.g. node@24): `/opt/homebrew/opt/node@24/bin/node`
    > - nvm: `/Users/<you>/.nvm/versions/node/<version>/bin/node`
 
 4. Save the file and **restart Claude Desktop**
@@ -336,9 +399,10 @@ curl -X POST http://localhost:9998/api/mcp \
 - Tokens are deleted automatically when the owning user is removed
 - The `/api/mcp` endpoint uses Bearer token auth (independent of cookie-session)
 - Treat MCP tokens like passwords - do not share them publicly
-- Write tools enforce the same rules as the web UI: a listing must be one the user can already see, a notification channel must be one they are allowed to send through, and a job can only be shared with a non-admin other user
+- Write tools go through the same services as the web UI, so they enforce the same rules: a listing must be one the user can already see, a notification channel must be one they are allowed to send through, and a job can only be shared with a non-admin other user
 - Channel credentials are never returned. The interview is handed a channel list stripped of its `fields` before it reaches the adapter, so a bot token cannot reach an LLM transcript even by accident
 - While **demo mode** is on, every write tool refuses non-admin users. The public demo is read-only over MCP
+- Each user can switch the server off for their account, or turn single tools off, under **Settings → MCP server**. Both are enforced on every tool call, not only in the tool list (see [Turning the server or single tools off](#turning-the-server-or-single-tools-off))
 
 ## Response Format
 
@@ -355,10 +419,10 @@ Example list response:
 
 Found **85** listing(s). Showing page 1 of 2 (50 on this page). More pages available - use page=2 to continue.
 
-| ID | Title | Address | Price | Size | Provider | Active | Created | Job |
-|----|-------|---------|-------|------|----------|--------|---------|-----|
-| abc123 | Nice flat | Berlin | 1200 | 70 | immoscout | yes | 2026-02-25 10:30:00 | My Search |
-| ... | ... | ... | ... | ... | ... | ... | ... | ... |
+| ID | Title | Address | Price | Deal | Size | Rooms | Provider | Internet | Active | Status | Listed | Found | Job |
+|----|-------|---------|-------|------|------|-------|----------|----------|--------|--------|--------|-------|-----|
+| abc123 | Nice flat | Berlin | 1200 EUR | renting | 70 | 2.5 | immoscout | – | yes | – | 2026-02-24 09:00:00 | 2026-02-25 10:30:00 | My Search |
+| ... | ... | ... | ... | ... | ... | ... | ... | ... | ... | ... | ... | ... | ... |
 
 Use **get_listing** with an ID for full details (description, link, image).
 

@@ -66,7 +66,7 @@ company running a different platform and shares nothing with this API.
 _Returns the total number of listings for the given query._
 
 ```
-curl -H "User-Agent: ImmoScout_28.1_26.5.2_._" \
+curl -H "User-Agent: ImmoScout_28.9_27.2_._" \
      -H "Accept: application/json" \
      "https://api.mobile.immobilienscout24.de/search/total?searchType=region&realestatetype=apartmentrent&pricetype=calculatedtotalrent&geocodes=%2Fde%2Fberlin%2Fberlin"
 ```
@@ -88,12 +88,16 @@ _The body is json encoded and contains data specifying additional results (adver
 ```
 curl -X POST 'https://api.mobile.immobilienscout24.de/search/list?pricetype=calculatedtotalrent&realestatetype=apartmentrent&searchType=region&geocodes=%2Fde%2Fberlin%2Fberlin&pagenumber=1' \
   -H "Connection: keep-alive" \
-  -H "User-Agent: ImmoScout_28.1_26.5.2_._" \
+  -H "User-Agent: ImmoScout_28.9_27.2_._" \
   -H "Accept: application/json" \
   -H "Content-Type: application/json" \
   -d '{"supportedResultListType":[],"userData":{}}'
 
 ```
+
+Paging: `pagenumber` picks the page, `pagesize` its length. Without `pagesize` a page holds 50 results; the largest page is 100, and a bigger `pagesize` is answered with 100. The answer states `totalResults`, `pageSize`, `pageNumber` and `numberOfPages`. Fredy reads one page of 100 per run, newest first (`sorting=-firstactivation`), unless the job asks for more pages; then it asks for `pagenumber=2`, `3`, ... with the job's wait between two, and does not follow `numberOfPages`. A `pagenumber` past `numberOfPages` is answered 200 with an empty `resultListItems` and `pageSize: 0` (checked 2026-11-22), which ends the walk.
+
+Comparing counts with the website: the web result list ends with adverts that went offline in the last days ("deaktiviert vor 2 T.") and counts them in its headline ("211 Eigentumswohnungen"). `totalResults` counts only the active ones, so the API is lower by exactly that number. Checked for issue #521: 34 on the web were 29 active + 5 deactivated, 211 were 184 + 27.
 
 ---
 
@@ -103,7 +107,7 @@ curl -X POST 'https://api.mobile.immobilienscout24.de/search/list?pricetype=calc
 The response contains additional details not included in the listing response.
 
 ```
-curl -H "User-Agent: ImmoScout_28.1_26.5.2_._" \
+curl -H "User-Agent: ImmoScout_28.9_27.2_._" \
      -H "Accept: application/json" \
      "https://api.mobile.immobilienscout24.de/expose/158382494"
 ```
@@ -222,7 +226,7 @@ The mobile API validates parameters **per real estate type**. Sending one that d
 
 | Parameter | Accepted for |
 |---|---|
-| `exclusioncriteria`, `osmtags`, `fulltext`, `semanticquery`, `tenantNetwork`, `sorting`, `publishedafter` | every type |
+| `exclusioncriteria`, `osmtags`, `fulltext`, `semanticquery`, `tenantNetwork`, `sorting`, `publishedafter`, `bbox` | every type |
 | `price`, `freeofcourtageonly` | every type except `assistedliving`, `compulsoryauction` |
 | `energyefficiencyclasses`, `minimuminternetspeed` | every type except `livingbuysite`, `garagebuy`, `garagerent`, `assistedliving` |
 | `equipment` | `apartmentrent`, `apartmentbuy`, `houserent`, `housebuy`, `flatshareroom`, `shorttermaccommodation`, `assistedliving` |
@@ -245,7 +249,7 @@ WARN: ImmoScout: no translator for query parameter "listingtags=holzbalken" (apa
       Please report the search URL at https://github.com/orangecoding/fredy/issues so it can be added.
 ```
 
-The first is expected and needs no action: ImmoScout itself does not offer that filter for that type. The second is a **gap in the table above** - a filter ImmoScout has that Fredy does not know yet - and the log line is the only place it can surface, which is why it names the parameter verbatim. Only the website's own tracking and paging noise (`enteredFrom`, `centerofsearchaddress`, `pagenumber`, `pagesize`, `searchId`, `referrer`, `utm_*`, `cmp_*`) is discarded without a word.
+The first is expected and needs no action: ImmoScout itself does not offer that filter for that type. The second is a **gap in the table above** - a filter ImmoScout has that Fredy does not know yet - and the log line is the only place it can surface, which is why it names the parameter verbatim. Only the website's own tracking and paging noise (`enteredFrom`, `centerofsearchaddress`, `pagenumber`, `pagesize`, `searchId`, `saveSearchId`, `referrer`, `utm_*`, `cmp_*`) is discarded without a word.
 
 Known gap at the time of writing: `listingtags` is a real web parameter that the mobile API accepts for every type, but every value tried against it returned zero results, so the two vocabularies evidently differ. Forwarding it would turn a job silent, so it is dropped and reported until the mapping is known.
 
@@ -270,6 +274,7 @@ haus-mit-garage-kaufen?equipment=cellar          -> cellar alone, not cellar plu
 | `…?geocodes=1276010037,1276010014` | `searchType=region&geocodes=1276010037,1276010014` (districts replace the path's city) |
 | `/Suche/radius/<type>?geocoordinates=lat;lng;km` | `searchType=radius&geocoordinates=lat;lng;km` |
 | `/Suche/shape/<type>?shape=…` | `searchType=shape&shape=<polyline>` |
+| `…?bbox=…` (map section) | `bbox=…` verbatim, on top of whatever the path anchors |
 | `/regional/<state>/<municipality>/<type>` (Austrian site) | `searchType=region&geocodes=/at/<state>/<municipality>` |
 | `/regional/oesterreich/<type>` (Austrian site) | `searchType=region&geocodes=/at` - the API rejects `/at/oesterreich` |
 
@@ -280,3 +285,5 @@ whichever way a Viennese district is spelled (`1-bezirk-innere-stadt`, `innere-s
 expressed at all and have to be widened.
 
 The `shape` parameter arrives in two flavours: base64 wrapped (map editor links, padded with `.` instead of `=`) or as a bare Google Encoded Polyline (shapes drawn by hand). Decoding a bare polyline does not fail loudly, it produces invalid UTF-8 and the API answers `400 Cannot parse shape`, so the translator only decodes input that could be base64 and only keeps a decode that looks like a polyline.
+
+`bbox` is the map section a search was narrowed to on the website's map: the same base64 wrapped polyline as `shape`, here the four corners of a rectangle. The mobile API knows the parameter under the same name for every type, takes the web value verbatim and intersects it with the location (housebuy across NRW: 47482 without, 3833 with; the Krefeld region 630 -> 607; Köln, outside the box, 0). A value it cannot read answers `400 Cannot parse shape`. It is therefore forwarded like any other filter.

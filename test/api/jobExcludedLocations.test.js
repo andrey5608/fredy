@@ -6,15 +6,9 @@
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
 import Database from 'better-sqlite3';
 import Fastify from 'fastify';
+import { facadeOver } from '../helpers/testDb.js';
 
 let db;
-
-vi.mock('../../lib/services/storage/SqliteConnection.js', () => ({
-  default: {
-    query: (sql, params = {}) => db.prepare(sql).all(params),
-    execute: (sql, params = {}) => db.prepare(sql).run(params),
-  },
-}));
 
 vi.mock('../../lib/services/storage/settingsStorage.js', () => ({
   getSettings: async () => ({ demoMode: false }),
@@ -27,12 +21,13 @@ describe('job location exclusion API', () => {
 
   beforeEach(async () => {
     db = new Database(':memory:');
+    await facadeOver(db);
     db.exec(`
       CREATE TABLE jobs (
         id TEXT PRIMARY KEY, user_id TEXT, enabled INTEGER DEFAULT 1, name TEXT,
         blacklist TEXT, excluded_locations TEXT NOT NULL DEFAULT '[]', provider TEXT,
         notification_adapter TEXT, shared_with_user TEXT DEFAULT '[]', spatial_filter TEXT,
-        spec_filter TEXT, commute_filter TEXT, deal_type TEXT, last_run_at INTEGER
+        spec_filter TEXT, commute_filter TEXT, market_filter TEXT, price_change_threshold REAL, paging TEXT, deal_type TEXT, last_run_at INTEGER
       );
       CREATE TABLE configured_adapter (
         id TEXT PRIMARY KEY, user_id TEXT, adapter_id TEXT, name TEXT, fields TEXT,

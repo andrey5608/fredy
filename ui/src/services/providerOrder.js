@@ -23,7 +23,7 @@
  *
  * @type {string[]}
  */
-export const COUNTRY_ORDER = ['de', 'at', 'ch', 'es', 'it', 'fr', 'pt', 'pl'];
+export const COUNTRY_ORDER = ['de', 'at', 'ch', 'es', 'it', 'fr', 'pt', 'pl', 'nl'];
 
 /**
  * Providers by size within their market, largest first.
@@ -46,6 +46,7 @@ export const PROVIDER_SIZE_ORDER = [
   'ohneMakler',
   'immobilienDe',
   'engelVoelkers',
+  'kensington',
   'mcMakler',
   'betterhomes',
   'sparkasse',
@@ -58,6 +59,7 @@ export const PROVIDER_SIZE_ORDER = [
   'inberlinwohnen',
   'schwarzesbrett',
   'zvgPortal',
+  'versteigerungspool',
   // Austria
   'willhaben',
   'immoscoutAt',
@@ -74,6 +76,10 @@ export const PROVIDER_SIZE_ORDER = [
   'leboncoin',
   'seloger',
   'bienici',
+  // Netherlands
+  'funda',
+  'pararius',
+  'kamernet',
 ];
 
 /** Sorts anything unranked or unknown behind everything ranked or known. */

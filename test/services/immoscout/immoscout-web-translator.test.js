@@ -288,6 +288,7 @@ describe('#immoscout-mobile URL conversion', () => {
       ['osmtags=subway,park', 'wohnung-mieten', 'osmtags', 'subway,park'],
       ['freeofcourtageonly=true', 'haus-kaufen', 'freeofcourtageonly', 'true'],
       ['sorting=-firstactivation', 'wg-zimmer', 'sorting', '-firstactivation'],
+      ['bbox=cWN8d0h5a2xlQGFzY0E-P190ZEJgc2NBPw..', 'haus-kaufen', 'bbox', 'cWN8d0h5a2xlQGFzY0E-P190ZEJgc2NBPw..'],
     ])('should forward %s on %s', (queryParam, slug, param, value) => {
       expect(paramsOf(`${DUESSELDORF}/${slug}?${queryParam}`).get(param)).toBe(value);
     });
@@ -300,6 +301,18 @@ describe('#immoscout-mobile URL conversion', () => {
       expect(converted).not.toContain('enteredFrom');
       expect(converted).not.toContain('referrer');
       expect(converted).not.toContain('utm_source');
+      expect(logger.warn).not.toHaveBeenCalled();
+    });
+
+    // A search opened from the user's saved searches carries the saved search's id. It names the
+    // search, it does not filter it.
+    it('should drop the id of a saved search without a word', () => {
+      const converted = convertWebToMobile(
+        `${BERLIN}/wohnung-mieten?price=-1500.0&saveSearchId=203211456&enteredFrom=saved_search`,
+      );
+
+      expect(converted).toContain('price=-1500');
+      expect(converted).not.toContain('saveSearchId');
       expect(logger.warn).not.toHaveBeenCalled();
     });
 
@@ -360,7 +373,7 @@ describe('#immoscout-mobile URL conversion', () => {
       for (const path of listKnownWebPaths()) {
         const url = convertWebToMobile(`${DUESSELDORF}/${path}`).replace('/search/list?', '/search/total?');
 
-        const response = await fetch(url, { headers: { 'User-Agent': 'ImmoScout_28.1_26.5.2_._' } });
+        const response = await fetch(url, { headers: { 'User-Agent': 'ImmoScout_28.9_27.2_._' } });
         const body = await response.json();
         if (!response.ok || body.error) {
           rejected.push(`${path}: ${response.status} ${JSON.stringify(body).slice(0, 160)}`);
@@ -380,7 +393,7 @@ describe('#immoscout-mobile URL conversion', () => {
       const response = await fetch(url, {
         method: 'POST',
         headers: {
-          'User-Agent': 'ImmoScout_28.1_26.5.2_._',
+          'User-Agent': 'ImmoScout_28.9_27.2_._',
           'Content-Type': 'application/json',
         },
         body: JSON.stringify({
@@ -503,7 +516,7 @@ describe('#immoscout-at URL conversion', () => {
       for (const path of listKnownAtPaths()) {
         const url = convertAtWebToMobile(`${WIEN}/${path}`).replace('/search/list?', '/search/total?');
 
-        const response = await fetch(url, { headers: { 'User-Agent': 'ImmoScout_28.1_26.5.2_._' } });
+        const response = await fetch(url, { headers: { 'User-Agent': 'ImmoScout_28.9_27.2_._' } });
         const body = await response.json();
         if (!response.ok || body.error) {
           rejected.push(`${path}: ${response.status} ${JSON.stringify(body).slice(0, 160)}`);

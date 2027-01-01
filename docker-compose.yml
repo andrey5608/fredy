@@ -31,6 +31,20 @@ services:
       retries: 3
       start_period: 30s
 
+  # PostgreSQL instead of SQLite (optional). Uncomment, set a password, start both, then move Fredy's
+  # data over under Administration, Database: host "postgres", database "fredy", user "fredy" and the
+  # password below. Fredy reaches it over the compose network, so no port needs to be published.
+  # postgres:
+  #   container_name: fredy-postgres
+  #   image: postgres:16
+  #   environment:
+  #     - POSTGRES_USER=fredy
+  #     - POSTGRES_PASSWORD=change-me
+  #     - POSTGRES_DB=fredy
+  #   volumes:
+  #     - ./postgres:/var/lib/postgresql/data
+  #   restart: unless-stopped
+
   # Broker for the Kafka notification channel.
   #
   # Two listeners, because a client is told to reconnect to the *advertised* address and that must

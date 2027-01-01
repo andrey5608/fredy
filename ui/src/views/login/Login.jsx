@@ -5,25 +5,59 @@
 
 import React, { useEffect, useId } from 'react';
 
-import cityBackground from '../../assets/city_background.jpg';
 import Logo from '../../components/logo/Logo';
 import { xhrPost } from '../../services/xhr';
+import {
+  getPasskeyStatus,
+  passkeyProblem,
+  passkeySupport,
+  passkeyWorksHere,
+  signInWithPasskey,
+  tellPasswordManager,
+} from '../../services/passkey/passkeyClient.js';
 import { useLocation } from 'react-router';
 import { useActions, useSelector } from '../../services/state/store';
 import { Input, Button, Banner } from '@douyinfe/semi-ui-19';
 
 import './login.less';
-import { IconWarning } from '../../components/icons/StrokeIcons.jsx';
+import { IconKey, IconWarning } from '../../components/icons/StrokeIcons.jsx';
 import { useTranslation } from '../../services/i18n/i18n.jsx';
 import { useCapsLock } from '../../hooks/useCapsLock.js';
+import PasswordReset from './PasswordReset.jsx';
+import LoginBackdrop from './LoginBackdrop.jsx';
+// Vite inlines only the `version` field, not the rest of package.json.
+import { version } from '../../../../package.json';
 
+/**
+ * The login screen: a glass panel over the animated dot field of {@link LoginBackdrop}. The brand
+ * half is clear glass that lets the dots show through; the form half is frosted, so the fields stay
+ * calm and legible. "Forgot password/passkey?" swaps the form half for {@link PasswordReset}.
+ *
+ * "Sign in with a passkey" needs no user name: the browser offers the passkeys it holds for this
+ * host. It is shown only where passkeys can work (https on a host name, see passkeyClient.js) and
+ * never on a demo instance. When the account signs in with its passkey only, the right password
+ * gets a hint instead of a session, and the passkey button becomes the primary one.
+ *
+ * The running version sits in the bottom left corner of the brand half, so it can be read before
+ * signing in. It is the one baked into the build, the same that the footer shows afterwards.
+ *
+ * @returns {React.ReactElement}
+ */
 export default function Login() {
   const t = useTranslation();
   const actions = useActions();
   const [username, setUserName] = React.useState('');
   const [password, setPassword] = React.useState('');
   const [error, setError] = React.useState(null);
+  /** A message above the form, `{ text, type }` with a Semi Banner type. */
+  const [notice, setNotice] = React.useState(null);
+  const [resetting, setResetting] = React.useState(false);
+  // Only once the server said it is no demo: the store's demo flag starts out false, so going by it
+  // showed the reset link on the demo instance until /api/demo answered, and for good if it failed.
+  const [resetAvailable, setResetAvailable] = React.useState(false);
   const [pending, setPending] = React.useState(false);
+  const [passkeyPending, setPasskeyPending] = React.useState(false);
+  const [passkeyOnly, setPasskeyOnly] = React.useState(false);
   const { capsLockOn, trackCapsLock, clearCapsLock } = useCapsLock();
   const demoMode = useSelector((state) => state.demoMode.demoMode || false);
   const location = useLocation();
@@ -31,9 +65,13 @@ export default function Login() {
   const passwordId = useId();
   const capsLockHintId = useId();
 
+  // `resetAvailable` is also the answer to "is this no demo instance", which is when passkeys exist.
+  const passkeysShown = resetAvailable && passkeySupport() === 'supported';
+
   useEffect(() => {
     async function init() {
-      await actions.demoMode.getDemoMode();
+      const isDemo = await actions.demoMode.getDemoMode();
+      setResetAvailable(isDemo === false);
     }
 
     init();
@@ -48,6 +86,7 @@ export default function Login() {
       return;
     }
     setError(null);
+    setNotice(null);
     setPending(true);
 
     try {
@@ -55,13 +94,63 @@ export default function Login() {
         username: username.trim(),
         password,
       });
-      /* eslint-disable no-unused-vars */
-    } catch (ignored) {
-      setError(t('login.errorInvalid'));
+    } catch (rejection) {
+      if (passkeyProblem(rejection) === 'passkey-only') {
+        // Only where the passkey can sign in is there a button to point at. Anywhere else (a LAN IP,
+        // another host name) the owner needs the address it was made on.
+        const host = rejection.json.host;
+        if (passkeysShown && passkeyWorksHere(host)) {
+          setPasskeyOnly(true);
+          setNotice({ text: t('login.passkeyOnly'), type: 'info' });
+        } else {
+          setNotice({ text: t('login.passkeyOnlyElsewhere', { host: host ?? '' }), type: 'info' });
+        }
+      } else {
+        setError(t('login.errorInvalid'));
+      }
       setPending(false);
       return;
     }
+    enterApp();
+  };
 
+  const tryPasskey = async () => {
+    if (passkeyPending) {
+      return;
+    }
+    setError(null);
+    setNotice(null);
+    setPasskeyPending(true);
+    try {
+      await signInWithPasskey();
+    } catch (rejection) {
+      const problem = passkeyProblem(rejection);
+      if (problem === 'passkey-unknown') {
+        setError(t('login.passkeyUnknown'));
+      } else if (problem === 'passkey-wrong-host') {
+        setError(t('login.passkeyWrongHost', { host: rejection.json.host ?? '' }));
+      } else if (problem === 'rate-limited') {
+        setError(t('login.reset.errorRateLimit'));
+      } else if (problem !== 'cancelled') {
+        setError(t('login.passkeyFailed'));
+      }
+      setPasskeyPending(false);
+      return;
+    }
+    enterApp();
+  };
+
+  /**
+   * After a successful sign-in, either way: on to where the person was going. First the password
+   * manager learns which passkey of the account still counts, so one an administrator or a reset
+   * removed stops being offered.
+   */
+  const enterApp = async () => {
+    if (passkeysShown) {
+      await getPasskeyStatus()
+        .then((status) => tellPasswordManager(status))
+        .catch(() => {});
+    }
     const returnTo = new URLSearchParams(location.search).get('returnTo');
     // OAuth passes a server-relative authorization URL. Restrict this hand-off so the login
     // screen cannot be used as an open redirect.
@@ -86,78 +175,123 @@ export default function Login() {
     }
   };
 
-  return (
-    <div className="login">
-      <div className="login__backdrop" aria-hidden="true">
-        <img src={cityBackground} alt="" />
-      </div>
+  const startReset = () => {
+    setError(null);
+    setNotice(null);
+    setResetting(true);
+  };
 
-      <div className={`login__card${pending ? ' login__card--pending' : ''}`}>
-        <div className="login__logo">
-          <Logo width={220} white />
+  /** @param {string} resetUsername */
+  const finishReset = (resetUsername) => {
+    setUserName(resetUsername);
+    setPassword('');
+    setNotice({ text: t('login.reset.success'), type: 'success' });
+    setResetting(false);
+  };
+
+  return (
+    <main className="login">
+      <LoginBackdrop />
+      <section className="login__panel">
+        <div className="login__brand">
+          <Logo width={180} white />
+          <p className="login__tagline">{t('login.tagline')}</p>
+          <p className="login__version">v{version}</p>
         </div>
 
-        {demoMode && (
-          <Banner fullMode={true} type="info" bordered closeIcon={null} description={t('login.demoBanner')} />
-        )}
+        <div className="login__formSide">
+          <h1 className="login__title">{t(resetting ? 'login.reset.title' : 'login.title')}</h1>
 
-        <form className="login__form" onSubmit={(e) => e.preventDefault()}>
-          {error && <Banner type="danger" closeIcon={null} description={error} />}
-          <div className="login__field">
-            <label className="login__label" htmlFor={usernameId}>
-              {t('login.usernameLabel')}
-            </label>
-            <Input
-              id={usernameId}
-              size="large"
-              value={username}
-              autoComplete="username"
-              showClear
-              autoFocus
-              onChange={(value) => setUserName(value)}
-              onKeyUp={trackCapsLock}
-              onKeyPress={submitOnEnter}
-            />
-          </div>
+          {demoMode && <Banner fullMode={false} type="info" closeIcon={null} description={t('login.demoBanner')} />}
 
-          <div className="login__field">
-            <label className="login__label" htmlFor={passwordId}>
-              {t('login.passwordLabel')}
-            </label>
-            <Input
-              id={passwordId}
-              size="large"
-              mode="password"
-              value={password}
-              autoComplete="current-password"
-              aria-describedby={capsLockOn ? capsLockHintId : undefined}
-              onChange={(value) => setPassword(value)}
-              onKeyUp={trackCapsLock}
-              onBlur={clearCapsLock}
-              onKeyPress={submitOnEnter}
-            />
-            {capsLockOn && (
-              <div className="login__capsHint" id={capsLockHintId} role="status">
-                <IconWarning />
-                {t('login.capsLockHint')}
+          {resetting ? (
+            <PasswordReset initialUsername={username} onSuccess={finishReset} onCancel={() => setResetting(false)} />
+          ) : (
+            <form className="login__form" onSubmit={(e) => e.preventDefault()}>
+              {notice && <Banner type={notice.type} closeIcon={null} description={notice.text} />}
+              {error && <Banner type="danger" closeIcon={null} description={error} />}
+              <div className="login__field">
+                <label className="login__label" htmlFor={usernameId}>
+                  {t('login.usernameLabel')}
+                </label>
+                <Input
+                  id={usernameId}
+                  size="large"
+                  value={username}
+                  autoComplete="username"
+                  showClear
+                  autoFocus
+                  onChange={(value) => setUserName(value)}
+                  onKeyUp={trackCapsLock}
+                  onKeyPress={submitOnEnter}
+                />
               </div>
-            )}
-          </div>
 
-          <Button
-            block
-            size="large"
-            type="primary"
-            theme="solid"
-            onClick={tryLogin}
-            loading={pending}
-            className="login__submit"
-          >
-            {pending ? t('login.loginButtonPending') : t('login.loginButton')}
-          </Button>
-        </form>
-      </div>
-    </div>
+              <div className="login__field">
+                <label className="login__label" htmlFor={passwordId}>
+                  {t('login.passwordLabel')}
+                </label>
+                <Input
+                  id={passwordId}
+                  size="large"
+                  mode="password"
+                  value={password}
+                  autoComplete="current-password"
+                  aria-describedby={capsLockOn ? capsLockHintId : undefined}
+                  onChange={(value) => setPassword(value)}
+                  onKeyUp={trackCapsLock}
+                  onBlur={clearCapsLock}
+                  onKeyPress={submitOnEnter}
+                />
+                {capsLockOn && (
+                  <div className="login__capsHint" id={capsLockHintId} role="status">
+                    <IconWarning />
+                    {t('login.capsLockHint')}
+                  </div>
+                )}
+              </div>
+
+              <Button
+                block
+                size="large"
+                type="primary"
+                theme={passkeyOnly ? 'light' : 'solid'}
+                onClick={tryLogin}
+                loading={pending}
+                className="login__submit"
+              >
+                {pending ? t('login.loginButtonPending') : t('login.loginButton')}
+              </Button>
+
+              {passkeysShown && (
+                <>
+                  <div className="login__or" aria-hidden="true">
+                    {t('login.or')}
+                  </div>
+                  <Button
+                    block
+                    size="large"
+                    type="primary"
+                    theme={passkeyOnly ? 'solid' : 'light'}
+                    icon={<IconKey />}
+                    onClick={tryPasskey}
+                    loading={passkeyPending}
+                  >
+                    {passkeyPending ? t('login.passkeyButtonPending') : t('login.passkeyButton')}
+                  </Button>
+                </>
+              )}
+
+              {resetAvailable && (
+                <Button theme="borderless" className="login__forgot" onClick={startReset}>
+                  {t('login.forgotPassword')}
+                </Button>
+              )}
+            </form>
+          )}
+        </div>
+      </section>
+    </main>
   );
 }
 

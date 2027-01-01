@@ -17,7 +17,7 @@ import * as provider from '../../lib/provider/willhaben.js';
  * renaming an attribute is not.
  *
  * Assertions are structural rather than literal, because the same file runs against the fixture
- * (`yarn test:offline`) and against the live portal (`yarn test`), where every listing differs.
+ * (`pnpm test:offline`) and against the live portal (`pnpm test`), where every listing differs.
  */
 const TEST_TIMEOUT = 120_000;
 
@@ -100,6 +100,26 @@ describe('#willhaben provider testsuite()', () => {
     for (const listing of listings) {
       expect(listing.link, `link of ${listing.id}`).toMatch(/^https:\/\/www\.willhaben\.at\/iad\//);
     }
+  });
+
+  it('points every image at the CDN exactly once', () => {
+    for (const listing of listings.filter((l) => l.image != null)) {
+      expect(listing.image, `image of ${listing.id}`).toMatch(/^https:\/\/cache\.willhaben\.at\/mmo\//);
+      expect(listing.image.match(/https?:\/\//g), `image of ${listing.id}`).toHaveLength(1);
+    }
+  });
+
+  /**
+   * willhaben used to write `MMO` relative to its CDN and now writes the whole URL (issue 568). The
+   * fixture still holds the old form and the live portal the new one, so both are pinned here.
+   */
+  it('reads MMO both as a path under the CDN and as a whole URL', () => {
+    const { normalize } = provider.createConfig(providerConfig.willhaben, []);
+    const expected = 'https://cache.willhaben.at/mmo/6/212/764/6836_102303313_hoved.jpg';
+
+    expect(normalize({ id: '1', image: '6/212/764/6836_102303313_hoved.jpg' }).image).toBe(expected);
+    expect(normalize({ id: '1', image: expected }).image).toBe(expected);
+    expect(normalize({ id: '1', image: undefined }).image).toBeNull();
   });
 
   /**

@@ -9,6 +9,7 @@ import { call, forgetToken, resetPacing } from '../../lib/services/idealista/mob
 import { resetSearchMemory } from '../../lib/services/idealista/search.js';
 import { PORTALS } from '../../lib/services/idealista/portal.js';
 import { fetchSearchHtml } from '../../lib/services/idealista/idealistaSearch.js';
+import { PROBE_RATE_LIMITED } from '../../lib/services/listings/activeProbeBackoff.js';
 
 vi.mock('../../lib/services/idealista/device-id.js', () => ({ idealistaDeviceId: async () => '0123456789abcdef' }));
 vi.mock('../../lib/services/idealista/idealistaSearch.js', () => ({ fetchSearchHtml: vi.fn() }));
@@ -92,28 +93,39 @@ describe('Idealista interrupted searches', () => {
     expect(fetchSearchHtml).toHaveBeenCalledWith(SEARCH_URL, browser);
   });
 
-  it.each(Object.keys(failures))('retains page one and retries the full catch-up after a %s failure', async (kind) => {
-    let interrupted = true;
-    const listings = Array.from({ length: 250 }, (_, index) => ({ propertyCode: String(index) }));
-    serve((body) => {
-      const page = Number(body.get('numPage'));
-      if (interrupted && page === 2) return failures[kind]();
-      return json({ elementList: listings.slice((page - 1) * 50, page * 50), totalPages: 5 });
+  it.each(Object.keys(failures))(
+    'fails a later page the api cannot answer (%s), without reading the website again',
+    async (kind) => {
+      serve((body) =>
+        Number(body.get('numPage')) === 2 ? failures[kind]() : json({ elementList: [], totalPages: 5 }),
+      );
+
+      const pending = expect(config.getListings(config.pageUrl(SEARCH_URL, 2), {})).rejects.toThrow();
+      await vi.runAllTimersAsync();
+      await pending;
+      expect(fetchSearchHtml).not.toHaveBeenCalled();
+    },
+  );
+
+  it('reads the page a url names, and the search behind it once per url', async () => {
+    const pages = [];
+    const fetchMock = serve((body) => {
+      pages.push(Number(body.get('numPage')));
+      return json({ elementList: [{ propertyCode: `p${body.get('numPage')}` }], totalPages: 5 });
     });
 
-    let pending = expect(config.getListings(SEARCH_URL, {})).resolves.toEqual(listings.slice(0, 50));
+    let pending = expect(config.getListings(config.pageUrl(SEARCH_URL, 2), {})).resolves.toEqual([
+      { propertyCode: 'p2' },
+    ]);
     await vi.runAllTimersAsync();
     await pending;
-    expect(fetchSearchHtml).not.toHaveBeenCalled();
+    pending = expect(config.getListings(config.pageUrl(SEARCH_URL, 3), {})).resolves.toEqual([{ propertyCode: 'p3' }]);
+    await vi.runAllTimersAsync();
+    await pending;
 
-    interrupted = false;
-    pending = expect(config.getListings(SEARCH_URL, {})).resolves.toEqual(listings);
-    await vi.runAllTimersAsync();
-    await pending;
-
-    pending = expect(config.getListings(SEARCH_URL, {})).resolves.toEqual(listings.slice(0, 150));
-    await vi.runAllTimersAsync();
-    await pending;
+    expect(pages).toEqual([2, 3]);
+    // The parser is asked about the search, not about each page of it.
+    expect(fetchMock.mock.calls.filter(([url]) => String(url).includes('/deeplinks/'))).toHaveLength(1);
   });
 
   it('retains completed variants when a later variant fails', async () => {
@@ -236,5 +248,48 @@ describe('Idealista throttling', () => {
     expect(enriched).toEqual(listings);
     const detailCalls = fetchMock.mock.calls.filter(([url]) => String(url).includes('/detail/'));
     expect(detailCalls).toHaveLength(1);
+  });
+});
+
+describe('Idealista activityProbe()', () => {
+  const LINK = 'https://www.idealista.it/immobile/36635562/';
+
+  /**
+   * @param {() => Response|Promise<Response>} detail
+   * @param {string} [link]
+   */
+  async function probe(detail, link = LINK) {
+    const fetchMock = vi.fn(async (url) =>
+      String(url).includes('/oauth/token') ? json({ access_token: 'token', expires_in: 3600 }) : detail(),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+    const answer = config.activityProbe(link);
+    await vi.runAllTimersAsync();
+    return { answer: await answer, fetchMock };
+  }
+
+  it.each([
+    ['online', () => json({ adid: 36635562, state: 'active' }), 1],
+    ['gone', () => new Response('{"message":"ad not found","httpStatus":404}', { status: 404 }), 0],
+    ['no answer when the endpoint itself is missing', () => new Response('Not Found', { status: 404 }), -1],
+    ['no answer on an error', () => new Response('', { status: 500 }), -1],
+    ['a rate limit', () => new Response('', { status: 429 }), PROBE_RATE_LIMITED],
+  ])('answers %s', async (_, detail, expected) => {
+    const { answer, fetchMock } = await probe(detail);
+    expect(answer).toBe(expected);
+    expect(String(fetchMock.mock.calls.at(-1)[0])).toContain('/api/3/it/detail/36635562');
+  });
+
+  it('counts the silence after a rate limit as a rate limit too, not as failed probes', async () => {
+    await probe(() => new Response('', { status: 429 }));
+    const answer = config.activityProbe(LINK);
+    await vi.advanceTimersByTimeAsync(1000);
+    await expect(answer).resolves.toBe(PROBE_RATE_LIMITED);
+  });
+
+  it('asks nothing for a link of another site', async () => {
+    const { answer, fetchMock } = await probe(() => json({}), 'https://www.example.org/immobile/36635562/');
+    expect(answer).toBe(-1);
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 });

@@ -6,6 +6,7 @@
 import { readFile } from 'fs/promises';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import { EMPTY_PAGE, routeFixture } from '../tools/testFixtures/providers/index.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const FIXTURES_DIR = path.join(__dirname, 'testFixtures');
@@ -122,6 +123,24 @@ function providerFromExtractorName(options) {
 }
 
 /**
+ * The recording a provider's fixture module routes a url to (see
+ * `tools/testFixtures/providers/index.js`): the file's content, an empty page for a page past the
+ * end of the recording, or undefined for a provider without a module.
+ *
+ * @param {string|undefined} providerName The provider the url's host belongs to.
+ * @param {URL} url Already parsed by the caller.
+ * @returns {Promise<string|undefined>}
+ */
+async function readRoutedFixture(providerName, url) {
+  const routed = routeFixture(providerName, url);
+  if (routed === undefined) return undefined;
+  if (routed === EMPTY_PAGE) return '';
+  const content = await tryReadFile(path.join(FIXTURES_DIR, routed));
+  if (content == null) throw new Error(`Missing fixture: ${routed}`);
+  return content;
+}
+
+/**
  * Returns fixture HTML for the given URL by mapping hostname → provider name,
  * then distinguishing list vs detail pages by comparing the URL path against
  * the configured list URL path from testProvider.json.
@@ -131,20 +150,21 @@ function providerFromExtractorName(options) {
  * @returns {Promise<string|null>} the fixture content or null when none is available
  */
 export async function readFixture(url, options) {
-  let hostname, pathname;
+  let parsed;
   try {
-    const parsed = new URL(url);
-    hostname = parsed.hostname;
-    pathname = parsed.pathname;
+    parsed = new URL(url);
   } catch {
     return null;
   }
+  const { hostname, pathname } = parsed;
 
   if (IDEALISTA_PAGES[hostname] != null) {
     return tryReadFile(path.join(FIXTURES_DIR, IDEALISTA_PAGES[hostname]));
   }
 
   const providerName = hostnameToProvider[hostname];
+  const routed = await readRoutedFixture(providerName, parsed);
+  if (routed !== undefined) return routed;
   if (!providerName) {
     // aggregators link to partner portals, so their detail fixture sits under an unknown hostname
     const detailProvider = providerFromExtractorName(options);
@@ -169,24 +189,28 @@ export async function readFixture(url, options) {
 }
 
 /**
- * Immowelt's and SeLoger's listings come from the search BFF they share, which can only be reached
- * from inside a browser that holds a DataDome cookie. Offline mode therefore replaces the whole
- * transport module rather than a `fetch` or the extractor, and serves the two fixtures it would
- * have produced - the ones of whichever provider the site belongs to, since both run through the
- * very same module.
+ * Immowelt's and SeLoger's listings come from the result page and the search BFF they share, both
+ * only reachable from inside a browser that holds a DataDome cookie. Offline mode therefore
+ * replaces the whole transport module rather than a `fetch` or the extractor, and serves the
+ * fixtures it would have produced - the ones of whichever provider the site belongs to, since both
+ * run through the very same module. A provider without a result page recording gets null for it,
+ * which is what production gets for a page that never carried its listings.
  *
  * @param {'immowelt'|'seloger'} [provider] the provider whose recording to serve
- * @returns {Promise<{classifieds: any[], detailHtml: string|null}>} the recorded BFF responses
+ * @returns {Promise<{classifieds: any[], detailHtml: string|null, resultPageHtml: string|null}>}
+ *   the recorded responses
  */
 export async function readClassifiedFixtures(provider = 'immowelt') {
-  const [rawClassifieds, detailHtml] = await Promise.all([
+  const [rawClassifieds, detailHtml, resultPageHtml] = await Promise.all([
     tryReadFile(path.join(FIXTURES_DIR, `${provider}_classifieds.json`)),
     tryReadFile(path.join(FIXTURES_DIR, `${provider}_detail.html`)),
+    tryReadFile(path.join(FIXTURES_DIR, `${provider}_serp.html`)),
   ]);
 
   return {
     classifieds: rawClassifieds ? JSON.parse(rawClassifieds) : [],
     detailHtml,
+    resultPageHtml,
   };
 }
 
@@ -209,6 +233,9 @@ const FETCHED_PAGE_HOSTS = [
   'www.idealista.pt',
   'tecnocasa.it',
   'tecnorete.it',
+  // Answered by its fixture module through readFixture, like the extractor-read providers.
+  'kamernet.nl',
+  'versteigerungspool.de',
 ];
 
 /** The app's api, on any of its three national hosts. `<cc>` follows the version in every path. */
@@ -252,6 +279,15 @@ export function buildFetchMock() {
       if (file == null) throw new Error(`No Gratka fixture for page ${page}`);
       const html = await tryReadFile(path.join(FIXTURES_DIR, file));
       if (html == null) throw new Error(`Missing Gratka fixture: ${file}`);
+      return { ok: true, status: 200, text: async () => html };
+    }
+
+    if (new URL(urlStr).hostname === 'www.domiporta.pl') {
+      const page = new URL(urlStr).searchParams.get('PageNumber') ?? '1';
+      const file = page === '1' ? 'domiporta.html' : page === '2' ? 'domiporta_page2.html' : null;
+      if (file == null) throw new Error(`No Domiporta fixture for page ${page}`);
+      const html = await tryReadFile(path.join(FIXTURES_DIR, file));
+      if (html == null) throw new Error(`Missing Domiporta fixture: ${file}`);
       return { ok: true, status: 200, text: async () => html };
     }
 

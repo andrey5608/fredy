@@ -20,7 +20,7 @@ describe('image cache', () => {
   beforeEach(async () => {
     tmpDir = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'fredy-image-cache-'));
     vi.resetModules();
-    vi.doMock('../../../lib/services/storage/SqliteConnection.js', () => ({
+    vi.doMock('../../../lib/services/storage/db.js', () => ({
       computeDbPath: vi.fn(async () => ({ dir: tmpDir, dbPath: path.join(tmpDir, 'listings.db') })),
     }));
     imageCache = await import('../../../lib/services/images/imageCache.js');

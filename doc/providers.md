@@ -7,7 +7,7 @@ platform into Fredy.
 > Always make sure the search results are sorted by **date**, so Fredy picks up the newest listings
 > first.
 
-## The 32 built-in providers
+## The 38 built-in providers
 
 **🇩🇪 Germany**
 
@@ -18,7 +18,8 @@ platform into Fredy.
 | Engel & Völkers | Immoscout           | Regionalimmobilien24   |
 | IMAXX           | Immowelt            | Schwarzes Brett Bremen |
 | InBerlinWohnen  | Kleinanzeigen       | Sparkasse Immobilien   |
-| McMakler        | Wg gesucht          | ZVG-Portal             |
+| KENSINGTON      | Wg gesucht          | Versteigerungspool     |
+| McMakler        |                     | ZVG-Portal             |
 
 **🇩🇪 Germany · 🇦🇹 Austria · 🇨🇭 Switzerland** · BETTERHOMES
 **🇦🇹 Austria** · willhaben · Immoscout Österreich
@@ -26,7 +27,8 @@ platform into Fredy.
 **🇪🇸 Spain · 🇮🇹 Italy · 🇵🇹 Portugal** · idealista
 **🇮🇹 Italy** · Subito · Tecnocasa · Tecnorete · Casa.it
 **🇫🇷 France** · leboncoin · SeLoger · Bien'ici
-**🇵🇱 Poland** · Otodom · Gratka
+**🇵🇱 Poland** · Otodom · Gratka · Domiporta
+**🇳🇱 Netherlands** · Funda · Pararius · Kamernet
 
 If you run a portal Fredy does not cover yet, contributions are very welcome, see
 [CONTRIBUTING.md](../CONTRIBUTING.md).
@@ -129,6 +131,44 @@ while it has not set one, which Fredy leaves empty. The portal's own detail page
 itself, so the link of a listing opens the search page (find the auction by its Aktenzeichen, which is in the description) and Fredy
 reads the detail page for the court's description, the living area and the place of the auction.
 
+## Versteigerungspool
+
+Forced-sale auctions (Zwangsversteigerungen) from `versteigerungspool.de` and its 14 German regional state portals
+(`zvg-bw.de`, `zvbayern.de`, `zvbln.de`, `zvg-sh.de`, `zvhe.de`, `zvhh.de`, `zvmvp.de`, `zvnds.de`, `zvnrw-info.de`,
+`zvrlp.de`, `zvsaar.de`, `zvsachsen.de`, `zv-sa.de`, `zvthueringen.de`). Both court listing pages and search pages work:
+
+```
+https://zvg-bw.de/amtsgerichte/freiburg.4387/zwangsversteigerungen
+https://versteigerungspool.de/suche/zwangsversteigerungen.0/Freiburg?price=850000
+```
+
+All 15 sites serve the same Inertia.js application over plain HTTP, so no browser is started. Results keep the host from your
+search URL (a `zvg-bw.de` search links back to `zvg-bw.de`). Search pages (`/suche/...`) are ordered newest first and page via
+`?page=N`; `price` sets the upper Verkehrswert limit. Court pages (`/amtsgerichte/...`) are ordered by auction date (`Termin`)
+rather than publication date, so Fredy walks all pages of a court automatically (up to 10 pages per run). The price is the court's Verkehrswert (appraised value), not an asking price; a 1 EUR placeholder is ignored, and
+cancelled auctions are skipped. Detail enrichment reads living space (`Wohnfläche`, falling back to `Grundstücksfläche`),
+construction year, energy class, coordinates, photo gallery and full court description. Adding an auction by URL and activity
+checks (404/410 or `cancelled: true`) are supported; price tracking is not declared, and each auction is keyed by its platform
+id so a corrected Verkehrswert or rescheduled date does not announce it again.
+
+## KENSINGTON
+
+The search of KENSINGTON Finest Properties at `kensington-international.com`. Paste the search URL
+from the site as usual (`/de/en/property-search?...` or the German `/de/de/suche?...`): every filter
+it carries (place and radius, buy or rent, object type, area, price) is passed on untouched. Fredy
+replaces the sort with "Newest first" (`sortField=verwaltung.techn.standVom&sortOrder=desc`) and
+reads further result pages through `page=N`.
+
+Only the German site is supported. The same host serves the other country sites (`/ch/`, `/uk/`,
+`/es/`, `/ae/`), but they show their prices in their own currency, which Fredy would store as euro,
+so a search URL that does not start with `kensington-international.com/de/` makes the job fail with
+an error saying so.
+
+The site sits behind Cloudflare, so the search, the exposé and the check whether a listing is still
+online all run in Fredy's browser. A search card carries no text, so the description, the postcode
+and the construction year come from the exposé's schema.org data when provider details are enabled.
+The card's location is the one the site publishes, postcode and town; the street is never shown.
+
 ## BETTERHOMES
 
 One brokerage on three domains - `betterhomes.de`, `betterhomes.at` and `betterhomes.ch` - and a
@@ -169,8 +209,9 @@ the advert page, which is behind the same wall.
 ## SeLoger
 
 SeLoger runs on the same platform as Immowelt - both belong to the AVIV group - so it is read the
-same way, through the search endpoint its own result page uses, from inside a browser session. Paste
-the address of a result page, which reads
+same way: Fredy opens the result page in a browser session and reads the 30 listings it carries,
+and asks the search endpoint behind it only when the page carries none it can read. Paste the
+address of a result page, which reads
 `https://www.seloger.com/classified-search?distributionTypes=...&locations=AD08FR...`. SeLoger's
 landing pages (`/recherche/location/appartement/...`), which spell their search in the path, are
 refused with a message saying so: run the search from SeLoger's search form instead.
@@ -234,7 +275,7 @@ search. EUR financing does not score PLN listings; see [Currencies](#currencies)
 
 ## Gratka
 
-Polish flat and house searches are supported, for sale and for rent, for example:
+Polish house-sale and apartment-rental searches, for example:
 
 ```
 https://gratka.pl/nieruchomosci/domy/krakow
@@ -254,6 +295,100 @@ other categories are refused until their payloads have test coverage.
 
 Morizon is not a separate provider: it belongs to the same group and shows the same adverts from the
 same database, so watching both would report every advert twice.
+
+## Domiporta
+
+Polish flat and house searches are supported, for sale and for rent, for example:
+
+```
+https://www.domiporta.pl/dom/sprzedam/malopolskie/krakow
+https://www.domiporta.pl/mieszkanie/wynajme/malopolskie/krakow?Price.To=4000
+```
+
+Fredy reads the adverts from the search page's schema.org data through a direct HTTPS request. Every
+filter stays in the URL; sorting is set to "Od najnowszych" (`SortingOrderDirection=InsertionDateDescending`),
+newest on the portal first. The portal's unlabelled default order is not by date. Each run reads at
+most five pages. Adverts beyond that limit are not fetched; narrow the search if important results
+fall outside the pages Fredy reads.
+
+Prices are stored in PLN. An advert explicitly priced in another currency is skipped. A price change
+does not announce the advert again because Fredy keys it by its Domiporta id. Domiporta appends a
+place to many headlines, so the provider moves that place into the address when it can identify it.
+A flat in a new development (`/nowe/ogloszenie/...`) is kept like any other advert. Searches for
+plots, commercial property or whole developments are not supported. Detail enrichment, adding an
+advert by URL, activity checks and price tracking are not supported either.
+
+## Funda
+
+Dutch homes for sale and for rent. Run the search on funda.nl and copy the result page's address,
+for example:
+
+```
+https://www.funda.nl/zoeken/huur?selected_area=["amsterdam"]&price="1000-2000"
+https://www.funda.nl/zoeken/koop?selected_area=["utrecht"]
+```
+
+Funda answers a plain request with a challenge page, so Fredy reads the search in its stealth
+browser. The listings come from the data the result page embeds for its own cards (`__NUXT_DATA__`),
+not from the markup. Every filter stays in the URL, and sorting is set to newest first
+(`sort=publish_date_sort_order_desc`). A page holds 15 adverts. The job's page setting decides how
+many are read (`search_result=N`).
+
+The price is the monthly rent or the asking price ("k.k."). For a new-build project it is the lowest
+price in its range. Floor area, rooms, energy label, publication date and the photo gallery come
+with every advert. Whether an advert is still online is checked in the browser. Funda answers a
+removed advert with a 404.
+
+The card only carries a one-line promo text. With detail enrichment on, Fredy opens each new advert
+in the browser and replaces it with the full description, read from the data the advert's page
+embeds (`__NUXT_DATA__`). The blacklist and the scam check then see the whole text. Fredy waits one
+to two seconds between two advert pages. Adding an advert by URL and price tracking are not
+supported. A price change does not announce the advert again because Fredy keys it by its Funda id.
+
+## Pararius
+
+Dutch rentals, on pararius.nl and on its English copy pararius.com, for example:
+
+```
+https://www.pararius.nl/huurwoningen/amsterdam/1000-2000
+https://www.pararius.com/apartments/rotterdam
+```
+
+Pararius refuses plain requests (403), so the search runs in Fredy's stealth browser. Filters live
+in the path, and Fredy keeps them as they are. Pararius sorts newest first by default, and Fredy
+relies on that. Don't paste a search sorted another way. A page holds 30 adverts plus at most one
+featured ("Uitgelicht") advert. Page N is the `/page-N` path segment.
+
+Each advert carries its rent, living space, rooms, postcode and photo. The neighbourhood in brackets
+is dropped from the address so the geocoder finds it. Activity checks run in the browser. Pararius
+redirects a removed advert to the city's search page, and Fredy reads that as gone.
+
+The card has no advert text. With detail enrichment on, Fredy opens each new advert in the browser
+and takes the full description from its "Beschrijving" block (or, failing that, from the advert's
+JSON-LD), plus the energy label. The blacklist and the scam check then see the whole text. Fredy
+waits one to two seconds between two advert pages. Adding an advert by URL and price tracking are
+not supported. A rent change does not announce the advert again because Fredy keys it by its
+Pararius id.
+
+## Kamernet
+
+Dutch rooms, studios, flats and anti-squat housing to rent, for example:
+
+```
+https://kamernet.nl/huren/kamer-amsterdam
+https://kamernet.nl/huren/huurwoningen-utrecht?radius=5
+```
+
+Kamernet answers plain requests, so no browser is started for it. Fredy reads the search result its
+page embeds (`__NEXT_DATA__`) and sorts newest first (`sort=1`). A page holds 17 adverts. Page N is
+`pageNo=N`. The promoted "top ads" Kamernet shows above the result are left out.
+
+The price is the total monthly rent. Whether gas, water and electricity are included is stored with
+the listing. A room or studio counts as one room. The card gives no room count for a flat, so that
+stays empty. Kamernet's rent ceiling (`maxRent`) is a bracket code, not an amount, so Fredy reads no
+price range from a Kamernet URL. Activity checks use a plain request, and Kamernet answers a removed
+advert with a 404. A rent change does not announce the advert again because Fredy keys it by its
+Kamernet id. Adding an advert by URL and price tracking are not supported.
 
 ## Countries and the map
 
@@ -289,9 +424,20 @@ purchase-cost assumptions: it does not score non-EUR listings.
 ## 🛡️ Bot detection & proxies
 
 Most browser-based providers (kleinanzeigen, wg-gesucht, ohnemakler, ...) are scraped through a
-hardened headless browser ([CloakBrowser](https://www.npmjs.com/package/cloakbrowser)). It makes the
-**browser fingerprint** indistinguishable from a real Chrome, which is enough when you run Fredy on
-a normal home connection.
+hardened headless browser. It makes the **browser fingerprint** indistinguishable from a real
+Chrome, which is enough when you run Fredy on a normal home connection.
+
+That browser is the open build of [Clearcote](https://github.com/clearcotelabs/clearcote-browser),
+on Linux (x64 and arm64, so both Docker images and a Raspberry Pi), Windows and Apple Silicon Macs.
+It needs no account or key, and the binary downloads by itself on the first start (the Docker image
+ships it). Clearcote has no build for Intel Macs, so Fredy does not start there outside Docker: run
+the Docker image instead.
+
+On Linux arm64 the browser presents the machine as it is, without a disguise. Clearcote's Linux
+disguise is an x86 machine, and the ARM CPU gives that away to portals behind DataDome (immowelt,
+SeLoger), which then block it ([#552](https://github.com/orangecoding/fredy/issues/552)). Without a
+disguise every run of an arm64 installation looks like the same device, where amd64 presents a new
+one on every launch.
 
 On a **server / VPS the requests usually originate from a datacenter IP**, and providers behind
 anti-bot systems (e.g. AWS CloudFront/WAF) block those based on **IP reputation alone**, no matter
@@ -334,3 +480,27 @@ This is not an endorsement, pick whatever fits your budget. For low-volume use l
 pay-as-you-go plan (e.g. IPRoyal) or a cheap entry tier (e.g. Webshare) is usually plenty. Select
 **Germany** as the proxy location and keep the search interval reasonable, the higher the interval,
 the less you look like a bot.
+
+### Remote browser (CDP)
+
+If you want to offload the browser to another machine, you can point Fredy at an external CDP
+browser such as Clearcote on an amd64 host under Administration → Execution →
+Remote browser URL (CDP). Supported formats:
+
+```
+http://browser-host:9222
+ws://browser-host:9222/devtools/browser/...
+```
+
+Do not put `user:pass@` in `http(s)://` URLs (`fetch()` rejects credentials in URLs); pass a token
+as a query parameter or use `ws(s)://`. The setting takes effect on the next run (no restart
+needed). If the remote browser is unreachable or times out, Fredy logs a redacted warning and falls
+back to local Clearcote. Authenticated SOCKS5 proxies do not work on the remote path (use an HTTP
+proxy or a SOCKS5 proxy without credentials).
+
+Local Clearcote starts a fresh browser with `de-DE` locale and `Europe/Berlin` timezone on every
+launch, and except on Linux arm64 with a random fingerprint seed. On the remote CDP path Fredy connects to an already
+running browser and opens an isolated `BrowserContext` per run. Each context keeps its own cookies
+and site storage, while the fingerprint and process settings come from the remote browser itself, so
+all jobs, the alive checker and the price tracker look like one device to DataDome. Start the remote
+browser with `de-DE` and `Europe/Berlin`, and expect one fingerprint across runs.

@@ -106,6 +106,7 @@ describe('#immoscout parameter support', () => {
       'tenantNetwork',
       'sorting',
       'publishedafter',
+      'bbox',
     ])('should accept %s for every type', (param) => {
       expect(ALL_TYPES.filter((realType) => !isSupported(param, 'x', realType))).toEqual([]);
     });
@@ -162,6 +163,7 @@ describe('#immoscout parameter support', () => {
       'pagenumber',
       'pagesize',
       'searchId',
+      'saveSearchId',
       'referrer',
       'utm_source',
       'utm_campaign',

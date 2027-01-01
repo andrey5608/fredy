@@ -1,19 +1,12 @@
 <p align="center">
-
-<a href="https://fredy.orange-coding.net/">
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="https://github.com/orangecoding/fredy/blob/master/doc/logo_white.png" width="400">
-  <source media="(prefers-color-scheme: light)" srcset="https://github.com/orangecoding/fredy/blob/master/doc/logo.png" width="400">
-  <img alt="Fredy" src="https://github.com/orangecoding/fredy/blob/master/doc/logo.png">
-</picture>
-</a>
+  <a href="https://fredy.living/"><img src="doc/readme/hero.png" alt="Fredy: every new apartment from providers across Europe at your fingertips. A new listing notification on top of Fredy's listings view." width="100%"></a>
 </p>
 
 <p align="center">
-  <a href="https://fredy.orange-coding.net/" target="_blank">Website</a>&nbsp;&nbsp;|&nbsp;&nbsp;
-  <a href="https://fredy-demo.orange-coding.net/" target="_blank">Demo</a>&nbsp;&nbsp;|&nbsp;&nbsp;
-  <a href="#-quick-start">Quick Start</a>&nbsp;&nbsp;|&nbsp;&nbsp;
-  <a href="#-going-deeper">Docs</a>
+  <a href="https://fredy.living/" target="_blank">Website</a>&nbsp;&nbsp;|&nbsp;&nbsp;
+  <a href="https://demo.fredy.living/" target="_blank">Live demo</a>&nbsp;&nbsp;|&nbsp;&nbsp;
+  <a href="#quick-start">Quick start</a>&nbsp;&nbsp;|&nbsp;&nbsp;
+  <a href="#documentation">Docs</a>
 </p>
 
 <p align="center">
@@ -22,33 +15,61 @@
   <img src="https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fghcr-badge.elias.eu.org%2Fapi%2Forangecoding%2Ffredy%2Ffredy&query=%24.downloadCount&label=Docker%20Pulls" alt="Docker Pulls" />
 </p>
 
-# Fredy 🏡 - Your Self-Hosted Real Estate Finder for Europe
+Fredy is a self-hosted real estate finder for Europe. I started building it all the way back in
+2017, and it has grown quite a bit since. Today it keeps an eye on 38 providers (ImmoScout24,
+Kleinanzeigen, idealista, Funda and many more) in Germany, Austria, Switzerland, Spain, Italy,
+Portugal, France, Poland and the Netherlands. When a new listing shows up, Fredy sends it to you on
+Telegram, Slack, email, ntfy, Discord or wherever else you like. The same flat on three providers
+reaches you once, and you never see a listing twice.
 
-**Fredy** watches **31 real estate portals** across 🇩🇪 🇦🇹 🇨🇭 🇪🇸 🇮🇹 🇵🇹 🇫🇷 🇵🇱 for you (e.g. Immoscout,
-Kleinanzeigen etc), drops duplicates across platforms, and notifies you via **Slack, Telegram,
-Email, ntfy, Discord and more** the moment a new listing appears. Searches are managed from a Web
-UI, and you never see the same listing twice.
-
-On top of the listing itself, Fredy answers the three questions a portal will not:
-
-- **What would this cost me?** Enter your income, living costs and savings once, and every listing is
-  measured against them, for renting and for buying. → [Financing](doc/financing.md)
-- **How long would I actually travel?** Not straight-line distance, but the real journey from your
-  own address by public transport, car, bike or on foot. → [Travel time](doc/travel-time.md)
-- **Is this too good to be true?** Fredy reads every listing for the marks of a rental scam and warns
-  you when enough of them line up. → [Scam detection](doc/scam-detection.md)
+You set up your searches in a web UI, there are no config files to edit. Want to look around first?
+The [live demo](https://demo.fredy.living/) is reset every hour, so click whatever you like.
 
 <p align="center">
   <a href="https://trendshift.io/repositories/43464?utm_source=trendshift-badge&amp;utm_medium=badge&amp;utm_campaign=badge-trendshift-43464" target="_blank" rel="noopener noreferrer"><img src="https://trendshift.io/api/badge/trendshift/repositories/43464/daily?language=JavaScript" alt="orangecoding%2Ffredy | Trendshift" width="250" height="55"/></a>
 </p>
 
-| Fredy Maps View                                  | Dashboard                                               | Listings Overview                                                             | Detail View                                                             |
-|--------------------------------------------------|-----------------------------------------------------------------------|-----------------------------------------------------------------------------|-----------------------------------------------------------------------------|
-| ![Screenshot showing Fredy](doc/screenshot1.png) | ![Screenshot showing job configuration in Fredy](doc/screenshot3.png) | ![Screenshot showing found listings in Fredy](doc/screenshot2.png) | ![Screenshot showing listing details in Fredy](doc/screenshot4.png) |
+## How it works
 
-------------------------------------------------------------------------
+<img src="doc/readme/how-it-works.png" alt="You paste a search URL from a provider such as ImmoScout24, Immowelt or Kleinanzeigen. Fredy checks every job on your schedule, drops what you have seen, applies your blacklist, adds travel time and affordability and warns about scams. You get each new listing once, on Telegram, Slack, email, ntfy, Discord and others." width="100%">
 
-## 🚀 Quick Start
+You paste a search URL from a provider into Fredy, sorted by date so the newest listings come first.
+Fredy runs that search at the interval you set, keeps only what it has not seen before and hands
+every new listing to your notification channels. Four words you will run into in the UI:
+
+| Term         | What it is                                                                                                                                          |
+|--------------|-----------------------------------------------------------------------------------------------------------------------------------------------------|
+| **Provider** | A real estate site such as ImmoScout24 or Kleinanzeigen. You paste a search URL from it into Fredy, sorted by **date**.                             |
+| **Adapter**  | A kind of connection Fredy can send through (Slack, Telegram, email, ntfy, Discord ...). You never configure one on its own.                        |
+| **Channel**  | One filled-in adapter, for example "Telegram → family chat". Saved once under **User Settings → Notification channels**, reused in as many jobs as you like. |
+| **Job**      | Providers plus channels: "search ImmoScout24 and Immowelt, send to Slack and Telegram". Runs at the interval set under **Administration → Execution**. |
+
+A job can hold as many channels as you want, several of the same type too, and every new listing
+goes out through all of them at once. Rotating a token means editing one channel instead of every
+job that uses it. Channels belong to whoever created them. An admin can share one with all users or
+with admins only, which lets the others send through it without ever seeing its credentials. A
+channel that a job still uses cannot be deleted.
+
+## Three questions a provider won't answer
+
+<img src="doc/readme/three-questions.png" alt="Three example cards: a rent measured against your net income and the 35 % rule, a 28 minute public transport journey split into its legs, and a listing flagged as a likely rental scam with the signals that tripped it." width="100%">
+
+- **What would this cost me?** Enter your income, living costs and savings once, and every listing
+  is measured against them, for renting and for buying. More in [Financing](doc/financing.md).
+- **How long is the commute?** Not the straight-line distance but the real journey from your own
+  address, by public transport, car, bike or on foot. More in [Travel time](doc/travel-time.md).
+- **Is this too good to be true?** Fredy reads every listing for the marks of a rental scam and
+  warns you when enough of them line up. More in [Scam detection](doc/scam-detection.md).
+
+## Screenshots
+
+| Map view                                        | Dashboard                                                             |
+|:-----------------------------------------------:|:---------------------------------------------------------------------:|
+| ![Fredy's map with listings and public transport lines](doc/screenshot1.png) | ![Fredy's dashboard with today's new listings and the search trend](doc/screenshot3.png) |
+| **Listings**                                    | **Listing details**                                                   |
+| ![Found listings in Fredy](doc/screenshot2.png) | ![Listing details in Fredy](doc/screenshot4.png)                      |
+
+## Quick start
 
 ### Docker (recommended)
 
@@ -61,20 +82,24 @@ docker run -d --name fredy \
   ghcr.io/orangecoding/fredy:master
 ```
 
-👉 Open <http://localhost:9998> and sign in with **`admin` / `admin`**.
+Open <http://localhost:9998> and sign in with `admin` / `admin`. Change that password right away;
+Fredy warns about it in its log on every start until you do.
 
 > [!NOTE]
 > No configuration file is needed to start. Fredy creates `/conf/config.json` on first run if it is
-> missing. That file only holds the database path, everything else is configured in the Web UI and
-> stored in the database. Documents you upload live in the database too, so the `/db` volume above
-> is all you need to keep them, and every backup already contains them.
+> missing. That file only says where the database is, everything else is configured in the web UI
+> and stored in the database. Documents you upload live in the database too, so the `/db` volume
+> above is all you need to keep them, and every backup already contains them.
 
-`:master` follows the master branch; pin a release with its version tag instead, e.g.
-`ghcr.io/orangecoding/fredy:28.0.0`. Images are built for `linux/amd64` and `linux/arm64`. Logs:
+`:master` follows the master branch. To pin a release, use its version tag instead, e.g.
+`ghcr.io/orangecoding/fredy:32.1.0`. Images are built for `linux/amd64` and `linux/arm64`. Logs:
 `docker logs fredy -f`.
 
-To update, pull the new image and recreate the container. Jobs, listings and settings live in the two
-volumes, so they survive this:
+<details>
+<summary><b>Updating</b></summary>
+
+Pull the new image and recreate the container. Jobs, listings and settings live in the two volumes,
+so they survive this:
 
 ``` bash
 docker pull ghcr.io/orangecoding/fredy:master
@@ -84,82 +109,261 @@ docker stop fredy && docker rm fredy
 Then start it again with the `docker run` command above. `docker image prune` removes the old image
 afterwards.
 
-There is also a pre-release channel following the `develop` branch,
-`ghcr.io/orangecoding/fredy-pre-release:latest`. It is built from the same pipeline (lint, format
-check and the offline test suite all have to pass first), but the changes in it have not been through
-master yet. Use it to try upcoming features or to verify a fix, not for an instance you rely on.
+</details>
+
+<details>
+<summary><b>Pre-release channel</b></summary>
+
+There is also a pre-release image following the `develop` branch,
+`ghcr.io/orangecoding/fredy-pre-release:latest`. It comes out of the same pipeline (lint, format
+check and the offline test suite all have to pass first), but the changes in it have not been
+through master yet. Use it to try upcoming features or to verify a fix, not for an instance you rely
+on.
+
+</details>
 
 ### Node.js
 
-Requires **Node.js 22.22.0 or higher**.
+Needs Node.js 24.5.0 or newer and pnpm. `corepack enable pnpm` sets up the pnpm version Fredy is
+pinned to.
 
 ``` bash
-yarn
-yarn run build:frontend  # builds the Web UI into ui/public
-yarn run start:backend   # serves the UI and the API on port 9998
+pnpm install
+pnpm run build:frontend  # builds the Web UI into ui/public
+pnpm run start:backend   # serves the UI and the API on port 9998
 ```
 
 ### Unraid
 
 Fredy is in the [Unraid](https://unraid.net/) community store.
 
-------------------------------------------------------------------------
+## Database: SQLite or PostgreSQL
 
-## ✨ What you get
+Fredy keeps its data in SQLite by default: one file, `listings.db` in the `/db` folder. Nothing to
+set up, and the right choice for most installs. If you already run a PostgreSQL server (14 or
+newer) and want Fredy's data there, next to your other services and in their backups, Fredy runs on
+that too. Everything works the same on both.
 
--   🏠 **31 portals** across 🇩🇪 🇦🇹 🇨🇭 🇪🇸 🇮🇹 🇵🇹 🇫🇷 🇵🇱: ImmoScout24 (Germany and Austria), Immowelt,
-    Kleinanzeigen, WG-Gesucht, willhaben, Flatfox, idealista, Subito, leboncoin, SeLoger and
-    [21 more](doc/providers.md)
--   ⚡ **Instant notifications**: Slack, Telegram, Email (SMTP, SendGrid, Mailjet, Resend), ntfy,
-    Gotify, Discord, Mattermost, Pushover, Apprise and more
--   🔄 **Deduplication across platforms**: the same flat advertised on ImmoScout, Immowelt and
-    Kleinanzeigen reaches you once, matched on living space, rooms and location rather than on the
-    headline, no two portals write that the same way
--   🛑 **[Scam detection](doc/scam-detection.md)**: a warning on listings that read like rental fraud,
-    with your verdict always outranking Fredy's
--   💶 **[Financing calculator](doc/financing.md)**: which listings you can afford, for renting and
-    for buying
--   🚆 **[Real travel times](doc/travel-time.md)** from your addresses by public transport, car, bike
-    or on foot, plus a filter to match, and the transport network with live departures on the map
--   📊 **Market benchmark**: the price per m² of every listing against the local median, so cheap and
-    expensive are facts rather than a feeling
--   📎 **Document uploads**: attach the exposé, floor plans and photos to a listing, so they survive
-    the portal taking the ad down. A listing with documents is never cleaned up automatically
--   🖥️ **Web UI** in several languages, with configurable search intervals and working hours
--   **Location exclusions per job**: enter district names or postal codes beside the job's blacklist
-    to reject new listings whose address contains them, ignoring case. Each search has its own list.
-    Addresses are checked before and after detail enrichment; unknown addresses remain allowed.
-    Existing listings are kept, but their matching price-change alerts are suppressed for that job.
--   🤖 **[MCP server](lib/mcp/README.md)**: query your listings from Claude, ChatGPT or a local LLM
--   🌍 Runs anywhere: Docker, Node.js, self-hosted, and uses the reverse engineered
-    **ImmoScout Mobile API**
+**Choosing.** On a fresh install, administrators get a card on the start page that asks before the
+guided tour starts: keep SQLite, or move to PostgreSQL. You can switch at any time later, in both
+directions, under *Administration → Database*.
 
-------------------------------------------------------------------------
-## A word about AI
-Being a software engineer for almost 25 years now, I've seen a lot of so-called trends come and go. I've seen the internet develop from a place where nerds share their ideas into something accessible to everybody...
+**Switching.** The assistant there walks you through it: where the data should go, a check of that
+database (reachable, credentials accepted, version, empty, which rights the user has, values
+PostgreSQL would refuse), an overview of what gets copied, the copy itself, and the result. Fredy keeps running
+while it copies. Jobs pause, saving anything is refused until it is done, and nobody gets signed
+out. Fredy compares the row count of every table, switches over without a restart, and only then
+deletes the old data. If anything goes wrong before the switch, it simply stays where it was.
 
-Now it might make me sound old, but I'm coming from a generation that was lucky enough to have a childhood without mobile phones, but grew up seeing all the things develop that shape today's society. I've learned early on that you either embrace change or you fall behind quickly.
-That being said, I'm using AI (Claude, to be exact) for a lot of things today. E.g. building dashboards in my Home Assistant, helping me out with writing tests... What I don't use it for (at least not yet) is letting it write the code for me. Why, you may ask? Call me old-fashioned, but I love being an engineer. While AI might be better at specific things, Fredy is (and always has been) a heart project of mine, and I just love solving problems on my own. As releasing things for Fredy is not about speed, I can afford to take a little time for things ;)
+Fredy uses the PostgreSQL user you give it as it is and creates no roles of its own. When the
+database does not exist yet, Fredy creates it, if that user is allowed to (`CREATEDB` or
+superuser). A superuser works, the check just tells you so. If you create the database
+yourself, give it UTF-8 encoding and a language locale such as `en_US.UTF-8` (the official
+Docker image does both). With the plain `C` locale, the place filter tells `KÖLN` and `köln`
+apart.
 
-So where exactly is AI used in Fredy, you may ask? Well, I sometimes use Claude to let it write tests for me. I often use it to review my code and point me to issues, and I sometimes use it to improve my written English. I'm actually quite good at speaking it, however, obviously, I'm not a native speaker...
+<details>
+<summary><b>Configuring PostgreSQL by hand</b></summary>
 
-Hopefully, this answers a couple of the questions you might have.
+The assistant writes this block into `conf/config.json` for you. You can also write it yourself
+before the first start:
 
-------------------------------------------------------------------------
-## 🧩 Basic architecture overview
+``` json
+{
+  "sqlitepath": "/db",
+  "database": {
+    "client": "postgres",
+    "host": "db.lan",
+    "port": 5432,
+    "name": "fredy",
+    "user": "fredy",
+    "password": "...",
+    "sslmode": "require",
+    "sslCa": "/conf/ca.pem"
+  }
+}
+```
 
-| Concept | What it is |
-|---|---|
-| **Provider** 🌐 | A real-estate platform. You paste a search URL from the portal into Fredy, sorted by **date**. |
-| **Adapter** 📡 | A *kind* of connection Fredy can send through (Slack, Telegram, Email, ntfy, Discord ...). You never configure one on its own. |
-| **Channel** 🔔 | One filled-in adapter, e.g. "Telegram → family chat", saved once under **Settings → Notification channels** and reused in as many jobs as you like. |
-| **Job** 📅 | Providers + channels: "search ImmoScout24 and Immowelt, send to Slack and Telegram". Runs at the interval set under **Administration → Execution**. |
+| Field      | Default                                                                       | Meaning                                                                                                         |
+|------------|-------------------------------------------------------------------------------|-----------------------------------------------------------------------------------------------------------------|
+| `client`   | `sqlite`                                                                      | `sqlite` or `postgres`. Without a `database` block, Fredy runs on SQLite.                                       |
+| `host`     | (required)                                                                    | Host name, IP address, or the folder of a Unix socket.                                                          |
+| `port`     | `5432`                                                                        |                                                                                                                 |
+| `name`     | (required)                                                                    | The database. Fredy creates it when it is missing and the user may.                                             |
+| `user`     | (required)                                                                    | The PostgreSQL user Fredy uses for everything.                                                                  |
+| `password` | empty                                                                         |                                                                                                                 |
+| `sslmode`  | `disable` on `localhost`, `127.0.0.1`, `::1` or a socket, `require` elsewhere | `disable`, `require` (encrypted, certificate not checked) or `verify-full` (certificate and host name checked). |
+| `sslCa`    | none                                                                          | Path of the CA certificate, only together with `verify-full`.                                                   |
 
-A job can hold as many channels as you want, including several of the same type, and every new
-listing goes out through all of them at once. Rotating a token means editing one channel instead of
-every job that used it. Channels belong to whoever created them; an admin can share one with all
-users or with admins only, which lets others *send* through it without ever revealing its
-credentials. A channel still used by a job cannot be deleted.
+`sqlitepath` stays on PostgreSQL too: it is Fredy's data folder (the SQLite notification adapter and
+temporary files for backups use it). Fredy writes `conf/config.json` readable by its own user only,
+because it holds the password.
+
+On start Fredy connects, creates the database if needed and sets up its tables. While the server
+cannot be reached, Fredy retries every 10 seconds, logs why, and every page shows a short "Fredy is
+waiting for its database" status page. Fredy never starts empty next to its old data: when the
+config points at an empty PostgreSQL database while `listings.db` still holds data, it does not start
+and shows a status page saying so. The log points you to the assistant.
+
+`conf/config.json` holds the connection, so it has to survive updates just like the data folder. A
+deployment that puts its own copy of the file in place on every update needs the `database` block in
+that copy too. Without it Fredy starts on an empty SQLite database. Nothing is lost: the data stays in
+PostgreSQL, and putting the block back and restarting Fredy brings it back.
+
+</details>
+
+<details>
+<summary><b>Docker with PostgreSQL</b></summary>
+
+`docker-compose.yml` has a commented-out `postgres` service. Uncomment it, set a password, start
+both, then open *Administration → Database* and move the data over with host `postgres`, database
+`fredy` and the user and password from the service. The official image makes that user a superuser,
+which the check mentions and which is fine for a database server of Fredy's own.
+
+</details>
+
+**Backups** work the same on both databases and use the same format: a backup made on SQLite
+restores on PostgreSQL and the other way round.
+
+> [!IMPORTANT]
+> Secrets move with the data. Notification tokens and passwords, MCP tokens, password hashes and
+> sessions are stored in plain text, in SQLite as in PostgreSQL. Everyone with access to the
+> database, or to its dumps, can read them.
+
+## Signing in
+
+### Passkeys
+
+Every user can set up one passkey under **User Settings → Sign-in** and then use **Sign in with a
+passkey** on the login screen, without user name or password.
+
+A few things to know:
+
+- Browsers only offer passkeys on an HTTPS address with a host name (or on `localhost`). A Fredy
+  reached as `http://192.168.1.10:9998` cannot use them.
+- A passkey works only on the address it was created on. Opened under another one, Fredy tells you
+  which address that is.
+- To replace a passkey, remove it and create a new one. Creating or removing it signs out your other
+  sessions, so a lost device does not stay signed in.
+- A removed passkey stays in your password manager until it is told otherwise. Fredy asks it to
+  drop the passkey, and browsers with the WebAuthn signal API (a current Chrome, for example) do.
+  Elsewhere, delete it in the password manager yourself.
+
+Once a passkey exists, a user can also switch off password sign-in for their account. From then on
+their password is refused even when it is right, and the login screen says the account signs in
+with a passkey only. Fredy shows the risks first and wants them confirmed. While it is off,
+**User Settings → Sign-in** says so, and administrators see "Passkey only" for that user under
+**Administration → Users**. Removing the passkey of such an account asks for a new password in the
+same step, so the account never ends up without a way in.
+
+Lost the device the passkey is on? Removing a passkey yourself needs the passkey, so the way out is
+the same as for a lost password (below), or an administrator removing it under
+**Administration → Users**. Both remove the passkey, switch password sign-in back on and sign out
+the account's sessions. The reset always sets a new password; an administrator has to set one when
+password sign-in was off.
+
+### Forgot your password or passkey?
+
+Click **Forgot password/passkey?** on the login screen. Fredy writes a one-time code to its logs:
+`docker logs fredy` in Docker, otherwise the terminal it runs in. Type the code into the form
+together with the user name and a new password.
+
+The code is valid for 3 minutes, works once and stops working after five wrong tries. You can only
+ask for the next one once those 3 minutes are over. Every session of the account ends with the old
+password, and the account's passkey is removed too, which switches password sign-in back on.
+
+> [!IMPORTANT]
+> Whoever can read Fredy's logs can reset any account with it, the admin included. Treat access
+> to its logs like access to its database. Not available in demo mode.
+
+## Features
+
+- Watches **38 providers** in nine countries: ImmoScout24 (Germany and Austria), Immowelt,
+  Kleinanzeigen, WG-Gesucht, willhaben, Flatfox, idealista, Subito, leboncoin, SeLoger, Funda and
+  [26 more](doc/providers.md).
+- Sends new listings right away through Slack, Telegram, email (SMTP, SendGrid, Mailjet, Resend),
+  ntfy, Gotify, Discord, Mattermost, Pushover, Apprise, browser and Web Push notifications, an RSS
+  feed or a plain HTTP webhook.
+- Drops duplicates across providers. The same flat advertised on ImmoScout, Immowelt and Kleinanzeigen
+  reaches you once. Fredy matches on living space, rooms and location rather than on the headline,
+  because no two providers write that the same way.
+- Warns about listings that read like rental fraud, and your verdict always outranks Fredy's.
+  See [scam detection](doc/scam-detection.md).
+- Tells you which listings you can afford, for renting and for buying, with the
+  [financing calculator](doc/financing.md).
+- Measures [real travel times](doc/travel-time.md) from your addresses by public transport, car,
+  bike or on foot, with a filter to match, and shows the transport network with live departures on
+  the map.
+- Puts the price per m² of every listing next to the local median, so cheap and expensive are facts
+  rather than a feeling.
+- Keeps documents with a listing: attach the exposé, floor plans and photos, and they survive the
+  provider taking the ad down. A listing with documents is never cleaned up automatically.
+- Has a blacklist and location exclusions per job, so you never hear about swap-only flats or the
+  district you don't want to live in (details below).
+- Comes with a web UI in six languages (English, German, Spanish, French, Italian and Turkish),
+  configurable search intervals and working hours.
+- Ships an [MCP server](lib/mcp/README.md), so you can ask Claude, ChatGPT or a local LLM about your
+  listings.
+- Runs anywhere: Docker, Node.js, any machine you own. For ImmoScout it talks to the reverse
+  engineered **ImmoScout Mobile API**.
+
+<details>
+<summary><b>Blacklist and location exclusions in detail</b></summary>
+
+**Blacklist per job.** Listings containing one of its terms are dropped, ignoring case. A plain term
+matches anywhere, also inside longer words. `"tausch"` in double quotes matches only the whole word,
+and `!unbefristet` is an exception the other terms ignore, so `befristet` plus `!unbefristet` drops
+"befristet bis 2027" but keeps "unbefristet".
+
+On Kleinanzeigen the blacklist also sees the company name a business account shows next to its
+logo, so `allkauf` drops every ad by "allkauf haus GmbH" and its branches even when the text never
+names them. Private sellers show no name. The blacklist also sees the ad's "Tauschangebot: Nur
+Tausch", so `nur tausch` drops swap-only flats even when their text never mentions it. That
+attribute is only on the ad page, so it needs provider details for Kleinanzeigen and the blacklist
+applied to the full advert (Settings, Listing details).
+
+**Location exclusions per job.** Enter district names or postal codes beside the job's blacklist to
+reject new listings whose address contains them, ignoring case. Each search has its own list.
+Addresses are checked before and after detail enrichment; unknown addresses stay allowed. Existing
+listings are kept, but their matching price-change alerts are suppressed for that job.
+
+</details>
+
+## Documentation
+
+| Topic                                                  | What is in there                                                                                                                                      |
+|--------------------------------------------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------|
+| [Providers & scraping](doc/providers.md)               | All 38 built-in providers, the Immoscout / idealista / Casa.it / French / Dutch provider specifics, and residential proxies for when a VPS gets blocked |
+| [Scam detection](doc/scam-detection.md)                | The signals, their weights, the languages, and how to overrule Fredy                                                                                  |
+| [Financing calculator](doc/financing.md)               | Rent and Annuitätendarlehen, Kaufnebenkosten, Restschuld, the 35 % rule                                                                               |
+| [Travel time & public transport](doc/travel-time.md)   | Addresses and place types, estimated vs exact, route drawing, departure boards, operator settings                                                     |
+| [MCP server](lib/mcp/README.md)                        | Connecting Claude, ChatGPT or a local LLM to your listings                                                                                            |
+| [Reverse proxy sign-in](doc/reverse-proxy-auth.md)     | Forward auth with Authelia, Authentik, oauth2-proxy, Traefik, Pangolin                                                                                |
+| [Debug bundles](doc/debugging.md)                      | Capturing logs for a bug report                                                                                                                       |
+| [Development](doc/development.md)                      | Dev mode, tests, fixtures, adding a language                                                                                                          |
+| [Contributing](CONTRIBUTING.md)                        | Writing a provider or a notification adapter                                                                                                          |
+
+### MCP server
+
+Since V20 Fredy ships its own MCP server. Connect it to Claude, ChatGPT or a local model (LM Studio)
+and ask about your real estate data in plain language. A local LLM can even enrich existing
+listings by checking them online. Setup is in the [MCP Readme](lib/mcp/README.md).
+
+To connect Claude.ai or ChatGPT over OAuth, set Fredy's `baseUrl` to its public HTTPS URL and add
+`<baseUrl>/api/mcp` as a custom MCP server. Fredy advertises OAuth discovery metadata, registers the
+client dynamically and asks you to sign in and approve read access. Access tokens expire after one
+hour and refresh automatically; existing MCP tokens keep working for local clients. Connected apps
+are listed under **User Settings → Connections**, where you can revoke access at any time. Under
+**User Settings → MCP server** you can switch the server off for your account, or turn single tools
+off.
+
+### Under the hood
+
+The main parts of the backend and the frontend, and how they talk to each other. Every box links to
+its code.
+
+<details>
+<summary><b>Architecture diagram</b></summary>
 
 ``` mermaid
 flowchart TD
@@ -171,7 +375,7 @@ subgraph group_backend["Backend runtime"]
   node_extractor["Extraction stack<br/>scraping services"]
   node_immoscout["ImmoScout path<br/>mobile-api translator"]
   node_notifications["Notifications<br/>delivery adapters"]
-  node_storage[("SQLite storage<br/>persistence layer")]
+  node_storage[("SQLite or PostgreSQL<br/>persistence layer")]
   node_api["API routes<br/>http contract"]
   node_security["Security<br/>authz/authn<br/>[security.js]"]
   node_sse["SSE broker<br/>push channel<br/>[sse-broker.js]"]
@@ -254,56 +458,46 @@ class node_uientry,node_dashboard,node_jobsui,node_listingsui,node_adminui toneA
 class node_debug,node_mcp toneMint
 ```
 
-------------------------------------------------------------------------
+</details>
 
-## 📚 Going deeper
+## A word about AI
 
-| Topic | What is in there |
-|---|---|
-| [Providers & scraping](doc/providers.md) | All 31 providers, the Immoscout / idealista / Casa.it / French portal specifics, and residential proxies for when a VPS gets blocked |
-| [Scam detection](doc/scam-detection.md) | The signals, their weights, the languages, and how to overrule Fredy |
-| [Financing calculator](doc/financing.md) | Rent and Annuitätendarlehen, Kaufnebenkosten, Restschuld, the 35 % rule |
-| [Travel time & public transport](doc/travel-time.md) | Addresses and place types, estimated vs exact, route drawing, departure boards, operator settings |
-| [MCP server](lib/mcp/README.md) | Connecting Claude, ChatGPT or a local LLM to your listings |
-| [Reverse proxy sign-in](doc/reverse-proxy-auth.md) | Forward auth with Authelia, Authentik, oauth2-proxy, Traefik, Pangolin |
-| [Debug bundles](doc/debugging.md) | Capturing logs for a bug report |
-| [Development](doc/development.md) | Dev mode, tests, fixtures, adding a language |
-| [Contributing](CONTRIBUTING.md) | Writing a provider or a notification adapter |
+Being a software engineer for almost 25 years now, I've seen a lot of so-called trends come and go. I've seen the internet develop from a place where nerds share their ideas into something accessible to everybody...
 
-### 🤖 MCP Server
+Now it might make me sound old, but I'm coming from a generation that was lucky enough to have a childhood without mobile phones, but grew up seeing all the things develop that shape today's society. I've learned early on that you either embrace change or you fall behind quickly.
+That being said, I'm using AI (Claude, to be exact) for a lot of things today. E.g. building dashboards in my Home Assistant, helping me out with writing tests... What I don't use it for (at least not yet) is letting it write the code for me. Why, you may ask? Call me old-fashioned, but I love being an engineer. While AI might be better at specific things, Fredy is (and always has been) a heart project of mine, and I just love solving problems on my own. As releasing things for Fredy is not about speed, I can afford to take a little time for things ;)
 
-Since **V20**, Fredy ships a built-in **MCP Server**, so you can connect it to Claude, ChatGPT or a
-local model (LM Studio) and query your real estate data in natural language. A local LLM can even
-enrich existing listings by checking them online. Setup: [MCP Readme](lib/mcp/README.md).
+So where exactly is AI used in Fredy, you may ask? Well, I sometimes use Claude to let it write tests for me. I often use it to review my code and point me to issues, and I sometimes use it to improve my written English. I'm actually quite good at speaking it, however, obviously, I'm not a native speaker...
 
-To connect Claude.ai or ChatGPT over OAuth, set Fredy's `baseUrl` to its public HTTPS URL and add
-`<baseUrl>/api/mcp` as a custom MCP server. Fredy advertises OAuth discovery metadata, dynamically
-registers the client, and asks you to sign in and approve read access. Access tokens expire after one
-hour and refresh automatically; existing MCP tokens keep working for local clients. Connected apps
-are listed under **Settings → Connections**, where access can be revoked at any time.
+Hopefully, this answers a couple of the questions you might have.
 
-------------------------------------------------------------------------
-
-## 📊 Analytics
+## Analytics
 
 Fredy is completely free (and will always remain free). However, it would be a huge help if you would
 allow me to collect some analytical data. Before you freak out, let me explain: if you agree, Fredy
 sends a ping every 6 hours to my internal tracking project (will be open sourced soon). The data
 includes which notification adapters and providers are in use (the type only, for example `slack`,
-never your channels, their names or their credentials), OS, architecture, Node version and language.
-It is entirely anonymous and helps me understand which adapters and providers matter most.
+never your channels, their names or their credentials), OS, architecture, Node version, language and
+whether Fredy runs on SQLite or PostgreSQL. It is entirely anonymous and helps me understand which
+adapters and providers matter most.
 
-**Thanks** 🤘
+Thanks!
 
-------------------------------------------------------------------------
+## Support
 
-## 🤝 Sponsorship
+- **Bugs and feature requests**: [GitHub Issues](https://github.com/orangecoding/fredy/issues). For
+  bugs, attach a [debug bundle](doc/debugging.md).
+- **An Immoscout search URL Fredy cannot map**: open an issue with the URL, it is usually a one line
+  fix.
+- **Try before you install**: the [live demo](https://demo.fredy.living/).
 
-I build and maintain Fredy in my free time. If it saves you some, consider chipping in ❤️
+## Sponsorship
+
+I build and maintain Fredy in my free time. If it saves you some, consider chipping in.
 
 <a href="https://ko-fi.com/orangecoding"><img alt="Support me on Ko-fi" src="https://img.shields.io/badge/Ko--fi-Buy%20me%20a%20coffee-FF5E5B?style=for-the-badge&logo=kofi&logoColor=white"></a> <a href="https://github.com/sponsors/orangecoding"><img alt="Sponsor on GitHub" src="https://img.shields.io/badge/GitHub-Sponsor-EA4AAA?style=for-the-badge&logo=githubsponsors&logoColor=white"></a>
 
-Fredy is backed by the **JetBrains Open Source Support Program**.
+Fredy is backed by the JetBrains Open Source Support Program.
 
 <a href="https://www.jetbrains.com/community/opensource/">
 <picture>
@@ -313,26 +507,22 @@ Fredy is backed by the **JetBrains Open Source Support Program**.
 </picture>
 </a>
 
-### Much love goes out to...   
+### Much love goes out to...
 
-I cannot thank the following people enough for generously donating through one of the options above. You guys keep me rollin'!   
+I cannot thank the following people enough for generously donating through one of the options above. You guys keep me rollin'!
 
 Markus Schneider,  @RaminGe, Matthias K., Thomas Müller, Stefan Weber, Andreas Fischer, Michael Wagner, Daniel Becker, Christian Hoffmann, Sebastian Schäfer, Martin Koch, Alexander Bauer, Jan Richter, Tobias Klein, Florian Wolf, Patrick Schröder, Dennis Neumann, Benjamin Schwarz, Matthias Zimmermann, Oliver Braun, Simon Krüger, Philipp Hartmann, Lukas Lange, Felix Werner, Nico Schmitz, Johannes Krause
 
-------------------------------------------------------------------------
-
-## 👐 Contributing
+## Contributing
 
 Thanks to everyone who has contributed!
 
 <a href="https://github.com/orangecoding/fredy/graphs/contributors"><img src="https://contrib.rocks/image?repo=orangecoding/fredy" /></a>
 
-Start with the [Contributing Guide](CONTRIBUTING.md); it also covers
+Start with the [Contributing Guide](CONTRIBUTING.md). It also covers
 [where AI-assisted contributions help, and where they do not](CONTRIBUTING.md#-using-ai-such-as-claude-code).
 
-------------------------------------------------------------------------
-
-## 🗺️ Data Attribution & Partners
+## Data and partners
 
 Timetables, journey planning and travel times come from [Transitous](https://transitous.org/), a
 community-run [MOTIS](https://github.com/motis-project/motis) instance. It is free, needs no API key,
@@ -352,33 +542,19 @@ nothing from it; the underlying data is by [geosci.de](https://geosci.de/).
 </picture>
 </a>
 
-------------------------------------------------------------------------
-
-## 📄 License
+## License
 
 [Apache-2.0](LICENSE) with two additional conditions:
 
-- **Commons Clause** - you may not sell the software, or sell a product or service whose value
+- **Commons Clause**: you may not sell the software, or sell a product or service whose value
   derives entirely or substantially from it. Self-hosting Fredy for yourself is explicitly fine.
-- **Attribution and Naming Clause** - substantial derivative works must credit the original project
+- **Attribution and Naming Clause**: substantial derivative works must credit the original project
   "Fredy" and its author.
 
 Because of these conditions Fredy is **source-available, not OSI open source**. Read the full
 [LICENSE](LICENSE) before building anything commercial on top of it.
 
-------------------------------------------------------------------------
-
-## 💬 Support
-
-- **Bugs and feature requests**: [GitHub Issues](https://github.com/orangecoding/fredy/issues). For
-  bugs, attach a [debug bundle](doc/debugging.md).
-- **An Immoscout search URL Fredy cannot map**: open an issue with the URL, it is usually a one line
-  fix.
-- **Try before you install**: the [live demo](https://fredy-demo.orange-coding.net/).
-
-------------------------------------------------------------------------
-
-## ⭐ Star History
+## Star history
 
 <a href="https://github.com/orangecoding/fredy/stargazers">
   <picture>

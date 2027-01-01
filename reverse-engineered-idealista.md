@@ -213,6 +213,9 @@ where a search card has only its `thumbnail`. The urls are CloudFront-signed (`E
 album limit) in the order given, from the answer it already reads for `modificationDate`, so the
 photos cost no request of their own.
 
+An advert that was taken down answers 404 with `"message": "ad not found"`, one that is online says
+`"state": "active"`. The alive check reads these two.
+
 `address` is the line the website prints on a card - "Bilocale in Via Tito Vignoli s.n.c,
 Lorenteggio, Milano" - so an advert read through the api and the same advert scraped off a page
 describe themselves in the same words.

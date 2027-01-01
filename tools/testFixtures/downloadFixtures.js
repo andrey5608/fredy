@@ -10,6 +10,8 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import { extractFirstDetailUrl } from './extractDetailUrl.js';
 import { siteOf } from '../../lib/services/immowelt/site.js';
+import { SEARCH_RESULTS_MARKER } from '../../lib/services/immowelt/embeddedState.js';
+import { FIXTURE_MODULES } from './providers/index.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.join(__dirname, '../..');
@@ -284,6 +286,53 @@ async function downloadCasaMapFixture(mapSearchUrl, launchBrowser, closeBrowser,
 }
 
 /**
+ * immobilien.de's answer to a search narrow enough to find nothing.
+ *
+ * The provider tells an empty search apart from a broken page by the metadata that follows
+ * `results` in the payload, so it depends on the order the site serializes those props in. A
+ * hand-built payload has whatever order the test gave it, which is why only a recording catches
+ * the site changing it.
+ *
+ * @param {string} emptySearchUrl the empty search url from testProvider.json
+ * @param {Function} launchBrowser opens the shared browser
+ * @param {Function} closeBrowser closes it again
+ * @param {Function} puppeteerExtractor the extractor the provider itself uses
+ * @returns {Promise<void>}
+ */
+async function downloadImmobilienDeEmptyFixture(emptySearchUrl, launchBrowser, closeBrowser, puppeteerExtractor) {
+  console.log('  Downloading immobilienDe empty search...');
+
+  const browser = await launchBrowser(emptySearchUrl, {});
+  let html;
+  try {
+    html = await puppeteerExtractor(emptySearchUrl, null, { browser, name: 'download_fixtures' });
+  } finally {
+    await closeBrowser(browser);
+  }
+  const { readFlightPayload, parseListings } = await import('../../lib/provider/immobilienDe.js');
+  // Without a payload this is a block page, not the site's answer, and recording it would only make
+  // the parsing test fail for a reason that has nothing to do with the parser.
+  if (!readFlightPayload(html)) {
+    console.warn('  immobilienDe empty search carried no Next.js payload (blocked?) - skipping fixture');
+    return;
+  }
+
+  await writeFile(path.join(FIXTURES_DIR, 'immobilienDe_empty.html'), html, 'utf-8');
+  console.log('  Saved immobilienDe_empty.html');
+
+  // A real answer that no longer reads as an empty search is still recorded, because catching the
+  // site changing is what the fixture is for. The warning says which side has to move.
+  const listings = parseListings(html);
+  if (listings == null) {
+    console.warn('  immobilienDe empty search no longer parses as empty - parseListings needs adapting to the site');
+  } else if (listings.length > 0) {
+    console.warn(
+      `  immobilienDe empty search matched ${listings.length} listing(s) - narrow emptySearchUrl in testProvider.json`,
+    );
+  }
+}
+
+/**
  * BETTERHOMES answers both a search and one advert's detail from the same endpoint, so both
  * fixtures are recorded through the provider's own payload builder rather than a URL written out
  * here - the payload is the whole translation, and a copy of it would drift.
@@ -434,7 +483,7 @@ async function downloadImmoscoutFixtures(mobileApiUrl, name = 'immoscout') {
   const listResponse = await fetch(mobileApiUrl, {
     method: 'POST',
     headers: {
-      'User-Agent': 'ImmoScout_28.1_26.5.2_._',
+      'User-Agent': 'ImmoScout_28.9_27.2_._',
       'Content-Type': 'application/json',
     },
     body: JSON.stringify({ supportedResultListTypes: [], userData: {} }),
@@ -561,6 +610,37 @@ function trimExpose(detailHtml, exposeUrl) {
 }
 
 /**
+ * A result page cut down to the script tag its listings are embedded in. The live page is ~850 KB
+ * (immowelt) to ~1.2 MB (SeLoger) of micro-frontend bootstrap around a tag of ~100 KB (immowelt,
+ * compressed) or ~320 KB (SeLoger, plain). The tag is kept verbatim, SeLoger's too: unlike its list
+ * and exposé recordings it is not cut down to {@link LIST_FIXTURE_ADS}, since a re-packed tag would
+ * no longer be what the portal serves.
+ *
+ * @param {string} html the result page source
+ * @param {string} searchUrl the url it was loaded from, for the fixture's header comment
+ * @returns {string|null} the trimmed page, or null when the page carries no listings tag
+ */
+export function trimResultPage(html, searchUrl) {
+  const open = html.indexOf(`<script id="${SEARCH_RESULTS_MARKER}">`);
+  const close = open < 0 ? -1 : html.indexOf('</script>', open);
+  if (close < 0) return null;
+
+  return `<!doctype html>
+<!--
+  Trimmed capture of ${searchUrl}: the \`${SEARCH_RESULTS_MARKER}\` tag the search reads its
+  listings out of, verbatim, so a change on the portal's side breaks the offline test the way it
+  breaks production.
+-->
+<html lang="${siteOf(searchUrl)?.language ?? 'de'}">
+  <head>
+    ${html.slice(open, close + '</script>'.length)}
+  </head>
+  <body></body>
+</html>
+`;
+}
+
+/**
  * The exposé to record: the first advert on one of the provider's own sites.
  *
  * SeLoger's results carry Belles Demeures' adverts too, whose links the transport refuses to fetch,
@@ -578,11 +658,12 @@ export function pickExposeLink(links, provider) {
 /**
  * Immowelt and SeLoger serve both their result list and their exposé from behind DataDome, so
  * nothing here can be fetched with a plain `fetch` - the providers' shared transport, which runs
- * inside the browser page, is used instead. The fixtures mirror exactly what it returns: the
- * `/classifiedList` payload and one exposé's markup, plus - for immowelt, whose suite pins the
- * server-state path - that exposé's embedded server state on its own. SeLoger's are recorded
- * trimmed already (see {@link LIST_FIXTURE_ADS} and {@link trimExpose}); immowelt's are trimmed by
- * hand, and a download replaces them with the full capture.
+ * inside the browser page, is used instead. The fixtures mirror exactly what it returns: the result
+ * page the search reads (see {@link trimResultPage}), the cards the search hands back, which the
+ * offline BFF fallback serves, and one exposé's markup, plus - for immowelt, whose suite pins the
+ * server-state path - that exposé's embedded server state on its own. SeLoger's cards and exposé are
+ * recorded trimmed already (see {@link LIST_FIXTURE_ADS} and {@link trimExpose}); immowelt's are
+ * trimmed by hand, and a download replaces them with the full capture.
  *
  * @param {'immowelt'|'seloger'} name the provider, which is also the fixtures' prefix
  * @param {import('../../lib/types/providerConfig.js').ProviderConfig} runConfig the initialized provider config
@@ -593,10 +674,20 @@ export function pickExposeLink(links, provider) {
 async function downloadClassifiedFixtures(name, runConfig, launchBrowser, closeBrowser) {
   console.log(`\nDownloading ${name}...`);
 
-  const { fetchExposeHtml, releaseSession } = await import('../../lib/services/immowelt/immoweltBff.js');
+  const { fetchExposeHtml, fetchResultPageHtml, releaseSession } =
+    await import('../../lib/services/immowelt/immoweltBff.js');
   const browser = await launchBrowser(runConfig.url, {});
 
   try {
+    const resultPage = await fetchResultPageHtml(browser, runConfig.url, siteOf(runConfig.url));
+    const trimmedResultPage = resultPage == null ? null : trimResultPage(resultPage, runConfig.url);
+    if (trimmedResultPage == null) {
+      console.warn('  Result page carried no listings - skipping result page fixture');
+    } else {
+      await writeFile(path.join(FIXTURES_DIR, `${name}_serp.html`), trimmedResultPage, 'utf-8');
+      console.log(`  Saved ${name}_serp.html`);
+    }
+
     const classifieds = await runConfig.getListings(runConfig.url, browser);
     if (!classifieds?.length) {
       console.warn(`  ${name} returned no classifieds - skipping fixtures`);
@@ -1070,6 +1161,72 @@ async function downloadGratkaFixtures(url) {
   }
 }
 
+/**
+ * Record two Domiporta pages: the search page's schema.org list without seller names, the page's
+ * other JSON-LD blocks as they are, the page skeleton an empty search keeps, and the page's own link
+ * to the second page.
+ * @param {string} url
+ * @returns {Promise<void>}
+ */
+async function downloadDomiportaFixtures(url) {
+  const cheerio = await import('cheerio');
+  const { parseSearchPage } = await import('../../lib/provider/domiporta.js');
+  const searchUrl = new URL(url);
+  searchUrl.searchParams.set('SortingOrderDirection', 'InsertionDateDescending');
+  for (let page = 1; page <= 2; page++) {
+    searchUrl.searchParams.set('PageNumber', String(page));
+    const response = await fetch(searchUrl, {
+      headers: { 'User-Agent': 'Mozilla/5.0', 'Accept-Language': 'pl-PL,pl;q=0.9' },
+      signal: AbortSignal.timeout(30_000),
+      redirect: 'error',
+    });
+    if (!response.ok) throw new Error(`Domiporta fixture failed: ${response.status} ${response.statusText}`);
+    const source = await response.text();
+    const { items } = parseSearchPage(source);
+    const $ = cheerio.load(source);
+    const otherBlocks = $('script[type="application/ld+json"]')
+      .toArray()
+      .map((node) => $(node).text())
+      .filter((text) => !text.includes('"ItemList"'))
+      .map((text) => `<script type="application/ld+json">${text.replaceAll('<', '\\u003c')}</script>`);
+    const itemListElement = items.map((item, index) => ({
+      '@type': 'ListItem',
+      position: index + 1,
+      item: {
+        '@type': item['@type'],
+        name: item.name,
+        description: item.description,
+        image: item.image,
+        datePosted: item.datePosted,
+        url: item.url,
+        offers: {
+          '@type': 'Offer',
+          price: item.offers?.price,
+          priceCurrency: item.offers?.priceCurrency,
+          itemOffered: {
+            '@type': item.offers?.itemOffered?.['@type'],
+            numberOfRooms: item.offers?.itemOffered?.numberOfRooms,
+            floorSize: item.offers?.itemOffered?.floorSize,
+            address: item.offers?.itemOffered?.address,
+          },
+        },
+      },
+    }));
+    const data = JSON.stringify({
+      '@context': 'https://schema.org',
+      '@graph': [{ '@type': 'WebPage' }, { '@type': 'ItemList', itemListElement }],
+    }).replaceAll('<', '\\u003c');
+    let pagination = '';
+    if (page === 1) {
+      const next = $('a[href*="PageNumber=2"]').first().attr('href');
+      if (next == null) throw new Error('Domiporta fixture failed: the first page links no second page.');
+      pagination = `<a href="${next.replaceAll('"', '&quot;')}">2</a>`;
+    }
+    const html = `<!doctype html>\n<!-- Recorded from ${searchUrl}; pagination shortened to two pages for offline tests. -->\n<script type="application/ld+json">${data}</script>\n${otherBlocks.join('\n')}\n<div class="listing__container">${pagination}</div>\n`;
+    await writeFile(path.join(FIXTURES_DIR, page === 1 ? 'domiporta.html' : 'domiporta_page2.html'), html);
+  }
+}
+
 async function main() {
   await mkdir(FIXTURES_DIR, { recursive: true });
 
@@ -1097,6 +1254,23 @@ async function main() {
     // deutscheWohnen's JSON endpoint).
     const runConfig = provider.createConfig(cfg, [], []);
 
+    // A provider with a fixture module records its own pages; see providers/index.js.
+    if (FIXTURE_MODULES[name] != null) {
+      console.log(`\nRecording ${name}...`);
+      await FIXTURE_MODULES[name].record({
+        runConfig,
+        launchBrowser,
+        closeBrowser,
+        puppeteerExtractor,
+        writeFixture: async (file, content) => {
+          await writeFile(path.join(FIXTURES_DIR, file), content, 'utf-8');
+          console.log(`  Saved ${file}`);
+        },
+        log: (line) => console.warn(`  ${line}`),
+      });
+      continue;
+    }
+
     switch (name) {
       case 'immoscout':
       case 'immoscoutAt':
@@ -1117,6 +1291,9 @@ async function main() {
         break;
       case 'gratka':
         await downloadGratkaFixtures(runConfig.url);
+        break;
+      case 'domiporta':
+        await downloadDomiportaFixtures(runConfig.url);
         break;
       case 'otodom':
         await downloadOtodomFixtures(runConfig.url);
@@ -1150,6 +1327,10 @@ async function main() {
         await downloadHtmlProvider(name, runConfig, launchBrowser, closeBrowser, puppeteerExtractor);
         await downloadCasaMapFixture(cfg.mapSearchUrl, launchBrowser, closeBrowser, puppeteerExtractor);
         await downloadCasaApiFixtures(runConfig.url);
+        break;
+      case 'immobilienDe':
+        await downloadHtmlProvider(name, runConfig, launchBrowser, closeBrowser, puppeteerExtractor);
+        await downloadImmobilienDeEmptyFixture(cfg.emptySearchUrl, launchBrowser, closeBrowser, puppeteerExtractor);
         break;
       default:
         await downloadHtmlProvider(name, runConfig, launchBrowser, closeBrowser, puppeteerExtractor);

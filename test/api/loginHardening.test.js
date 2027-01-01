@@ -37,15 +37,16 @@ describe('login hardening', () => {
     state = { users: [], lastLogin: [], rehashed: [] };
     vi.resetModules();
     vi.doMock('../../lib/services/storage/userStorage.js', () => ({
-      getUserWithSecretsByUsername: (username) => state.users.find((u) => u.username === username) ?? null,
+      getUserWithSecretsForLogin: (username) => state.users.find((u) => u.username === username) ?? null,
       setLastLoginToNow: ({ userId }) => state.lastLogin.push(userId),
       updatePasswordHash: (args) => state.rehashed.push(args),
       getUser: (id) => state.users.find((u) => u.id === id) ?? null,
     }));
+    vi.doMock('../../lib/services/storage/passkeyStorage.js', () => ({ getPasskeyOfUser: () => null }));
     vi.doMock('../../lib/services/storage/settingsStorage.js', () => ({
       getSettings: async () => ({ demoMode: false }),
     }));
-    vi.doMock('../../lib/services/tracking/Tracker.js', () => ({ trackDemoAccessed: vi.fn() }));
+    vi.doMock('../../lib/services/tracking/Tracker.js', () => ({ trackDemoAccessed: vi.fn(), trackPoi: vi.fn() }));
     vi.doMock('../../lib/api/security.js', async (importOriginal) => ({
       ...(await importOriginal()),
       isUnauthorized: () => true,

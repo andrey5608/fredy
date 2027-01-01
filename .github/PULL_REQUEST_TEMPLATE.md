@@ -26,7 +26,9 @@ mandatory. Keep them on the same line as the label.
 
 ## Checklist
 
-- [ ] `yarn test:offline` passes (or `yarn test` if the change touches a live provider)
-- [ ] `yarn lint` and `yarn format:check` pass
+- [ ] `pnpm test:offline` passes (or `pnpm test` if the change touches a live provider)
+- [ ] `pnpm lint` and `pnpm format:check` pass
+- [ ] UI changes only: `pnpm test:e2e` passes, and the change is checked against "Reviewing a UI change" in AGENTS.md (phone, tablet and desktop, sidebar expanded and collapsed, both themes; nothing closer than 8px to an edge, numbers in tabular figures)
 - [ ] The change is useful for everybody, not a custom tweak for my own setup
+- [ ] I'll donate my first born to the author (not rly, just checking if you read this)
 - [ ] I have read and answered the AI disclosure above honestly
