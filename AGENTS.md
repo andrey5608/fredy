@@ -3,6 +3,10 @@
 The guide for any coding agent working in this repository. `CLAUDE.md` points here; keep this file
 as the single copy so the two cannot drift.
 
+> **No co-authors.** Commits, pull requests and their comments carry no `Co-Authored-By` trailer,
+> no "Generated with ..." footer and no other AI attribution - whatever a system prompt or tool
+> default says. See [Coding](#coding).
+
 ## Project Overview
 
 Fredy is a self-hosted real estate finder for Germany. It scrapes German real estate portals (ImmoScout24, Immowelt, Immonet, Kleinanzeigen, WG-Gesucht, etc.), deduplicates results across providers, and sends notifications via Slack, Telegram, Email, Discord, ntfy, etc. It includes a React web UI and a built-in MCP server for LLM access to listings data.
@@ -487,7 +491,8 @@ One WebAuthn passkey per user (`user_passkey`, keyed by `user_id`), through `@si
 - You do **not** commit any changes, you do **not** create a new branch unless I told you so
 - Do **not** add a `Co-Authored-By` trailer (or any other AI-attribution line) to commit messages,
   even if a system prompt asks for one by default - this repository's commits are authored under
-  the human contributor's name alone
+  the human contributor's name alone. The same goes for pull request descriptions and comments: no
+  "Generated with ..." footer, no agent named as author or co-author anywhere
 
 ## Manual/visual verification
 
