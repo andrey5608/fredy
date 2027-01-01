@@ -4,17 +4,17 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { send } from '../../lib/notification/adapter/http.js';
+
+// The adapter posts through node-fetch (not the global fetch), so that is what is replaced here.
+const fetchMock = vi.fn(async () => ({ ok: true }));
+vi.mock('node-fetch', () => ({ default: fetchMock }));
+
+const { send } = await import('../../lib/notification/adapter/http.js');
 
 const baseConfig = { id: 'http', fields: { endpointUrl: 'https://example.com/webhook' } };
 
 describe('http adapter - image gallery', () => {
-  beforeEach(() =>
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async () => ({ ok: true })),
-    ),
-  );
+  beforeEach(() => fetchMock.mockClear());
 
   it('passes every image through as imageUrls, alongside the existing imageUrl', async () => {
     await send({
@@ -32,7 +32,7 @@ describe('http adapter - image gallery', () => {
       jobKey: 'Berlin',
     });
 
-    const [, options] = global.fetch.mock.calls[0];
+    const [, options] = fetchMock.mock.calls[0];
     const { listings } = JSON.parse(options.body);
     expect(listings[0].imageUrl).toBe('https://cdn.example.com/0.jpg');
     expect(listings[0].imageUrls).toEqual(['https://cdn.example.com/0.jpg', 'https://cdn.example.com/1.jpg']);
@@ -46,7 +46,7 @@ describe('http adapter - image gallery', () => {
       jobKey: 'Berlin',
     });
 
-    const [, options] = global.fetch.mock.calls[0];
+    const [, options] = fetchMock.mock.calls[0];
     const { listings } = JSON.parse(options.body);
     expect(listings[0].imageUrls).toEqual(['https://cdn.example.com/only.jpg']);
   });

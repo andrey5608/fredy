@@ -12,6 +12,10 @@ import ProviderTable from '../../../components/table/ProviderTable';
 import ProviderMutator from './components/provider/ProviderMutator';
 import AreaFilter from './components/areaFilter/AreaFilter';
 import CommuteFilter from './components/CommuteFilter.jsx';
+import MarketFilter from './components/MarketFilter.jsx';
+import PagingSettings from './components/PagingSettings.jsx';
+import WordListInput from './components/WordListInput.jsx';
+import { toPriceChangeThreshold } from '../../../services/jobs/marketFilter.js';
 import Headline from '../../../components/headline/Headline';
 import SettingsEmptyState from '../../../components/settingsShell/SettingsEmptyState';
 import SettingsSaveBar from '../../../components/settingsShell/SettingsSaveBar.jsx';
@@ -23,7 +27,7 @@ import { useUnsavedWarning } from '../../../hooks/useUnsavedWarning.js';
 import { useActions, useSelector } from '../../../services/state/store';
 import { xhrPost, errorMessage } from '../../../services/xhr';
 import { useNavigate, useParams, useLocation } from 'react-router';
-import { Input, Switch, Button, TagInput, Toast, Select, Banner, Collapse } from '@douyinfe/semi-ui-19';
+import { Input, Switch, Button, Toast, Select, Banner, Collapse } from '@douyinfe/semi-ui-19';
 import './JobMutation.less';
 import { SegmentPart } from '../../../components/segment/SegmentPart';
 import { loadDraft, saveDraft, clearDraft, hasContent } from '../../../services/jobs/jobDraft.js';
@@ -150,6 +154,9 @@ function JobMutator({ source }) {
   const defaultSpatialFilter = sourceJob?.spatialFilter || null;
   const defaultSpecFilter = sourceJob?.specFilter || null;
   const defaultCommuteFilter = sourceJob?.commuteFilter || null;
+  const defaultMarketFilter = sourceJob?.marketFilter || null;
+  const defaultPriceChangeThreshold = sourceJob?.priceChangeThreshold ?? null;
+  const defaultPaging = sourceJob?.paging ?? null;
   // Deliberately not defaulted for a new job: the user has to say what they are looking for,
   // because it decides which half of their finance profile applies to everything this job finds.
   const defaultDealType = sourceJob?.dealType || null;
@@ -168,6 +175,9 @@ function JobMutator({ source }) {
   const [spatialFilter, setSpatialFilter] = useState(defaultSpatialFilter);
   const [specFilter, setSpecFilter] = useState(defaultSpecFilter);
   const [commuteFilter, setCommuteFilter] = useState(defaultCommuteFilter);
+  const [marketFilter, setMarketFilter] = useState(defaultMarketFilter);
+  const [priceChangeThreshold, setPriceChangeThreshold] = useState(defaultPriceChangeThreshold);
+  const [paging, setPaging] = useState(defaultPaging);
   const [dealType, setDealType] = useState(defaultDealType);
   /** Whether the value in the deal type field was guessed rather than chosen. */
   const [dealTypeWasInferred, setDealTypeWasInferred] = useState(false);
@@ -249,6 +259,9 @@ function JobMutator({ source }) {
     if (draft.spatialFilter !== undefined) setSpatialFilter(draft.spatialFilter);
     if (draft.specFilter !== undefined) setSpecFilter(draft.specFilter);
     if (draft.commuteFilter !== undefined) setCommuteFilter(draft.commuteFilter);
+    if (draft.marketFilter !== undefined) setMarketFilter(draft.marketFilter);
+    if (draft.priceChangeThreshold !== undefined) setPriceChangeThreshold(draft.priceChangeThreshold);
+    if (draft.paging !== undefined) setPaging(draft.paging);
     setDraftRestored(true);
   }, [draftId]);
 
@@ -268,6 +281,9 @@ function JobMutator({ source }) {
       spatialFilter,
       specFilter,
       commuteFilter,
+      marketFilter,
+      priceChangeThreshold,
+      paging,
     };
     // A stored job always "has content", so without this every visit to its form left a copy
     // behind. The next visit restored that copy over whatever had changed in the meantime - a job
@@ -290,6 +306,9 @@ function JobMutator({ source }) {
     spatialFilter,
     specFilter,
     commuteFilter,
+    marketFilter,
+    priceChangeThreshold,
+    paging,
   ]);
 
   // The deal type decides which half of the finance profile applies to everything this job finds,
@@ -330,6 +349,9 @@ function JobMutator({ source }) {
     spatialFilter: defaultSpatialFilter,
     specFilter: defaultSpecFilter,
     commuteFilter: defaultCommuteFilter,
+    marketFilter: defaultMarketFilter,
+    priceChangeThreshold: defaultPriceChangeThreshold,
+    paging: defaultPaging,
   };
 
   const discardChanges = () => {
@@ -346,6 +368,9 @@ function JobMutator({ source }) {
     setSpatialFilter(baseline.spatialFilter);
     setSpecFilter(baseline.specFilter);
     setCommuteFilter(baseline.commuteFilter);
+    setMarketFilter(baseline.marketFilter);
+    setPriceChangeThreshold(baseline.priceChangeThreshold);
+    setPaging(baseline.paging);
     // A guessed deal type is only a guess about a provider that has just been discarded.
     setDealTypeWasInferred(false);
   };
@@ -362,6 +387,9 @@ function JobMutator({ source }) {
     spatialFilter,
     specFilter,
     commuteFilter,
+    marketFilter,
+    priceChangeThreshold,
+    paging,
   };
 
   // Compared, not tracked. Drives the save bar, so a character typed and deleted again closes it
@@ -418,9 +446,29 @@ function JobMutator({ source }) {
   ];
   const currency = currencies.length === 1 ? currencies[0] : null;
 
+  // The job's providers the page count does not reach, because they always read their whole result.
+  const wholeResultProviders = [
+    ...new Set(
+      providerData
+        .filter((p) => p.enabled !== false)
+        .map((p) => providerMetadata.find((candidate) => candidate.id === p.id))
+        .filter((meta) => meta != null && meta.pagesConfigurable === false)
+        .map((meta) => meta.name),
+    ),
+  ];
+
   // What the collapsed section holds, so it does not have to be opened to find out.
   const refinementSummary = summariseJobRefinements(
-    { blacklist, excludedLocations, specFilter, spatialFilter, commuteFilter },
+    {
+      blacklist,
+      excludedLocations,
+      specFilter,
+      spatialFilter,
+      commuteFilter,
+      marketFilter,
+      priceChangeThreshold,
+      paging,
+    },
     { t, formatPrice: (value) => formatEuro(value, locale, currency ?? 'EUR') },
   );
 
@@ -446,6 +494,9 @@ function JobMutator({ source }) {
         spatialFilter,
         specFilter,
         commuteFilter,
+        marketFilter,
+        priceChangeThreshold,
+        paging,
         dealType,
         enabled,
         jobId: isEdit ? sourceJob.id : null,
@@ -602,7 +653,8 @@ function JobMutator({ source }) {
             // one being offered, this is the one that will still be there once the list is full.
             action={
               <Button
-                theme="borderless"
+                theme="outline"
+                type="tertiary"
                 size="small"
                 icon={<IconPlus />}
                 aria-label={t('jobs.mutation.addProvider')}
@@ -656,7 +708,8 @@ function JobMutator({ source }) {
             helpMode="popover"
             action={
               <Button
-                theme="borderless"
+                theme="outline"
+                type="tertiary"
                 size="small"
                 icon={<IconPlus />}
                 aria-label={t('jobs.mutation.addNotification')}
@@ -802,14 +855,47 @@ function JobMutator({ source }) {
             </SegmentPart>
 
             <SegmentPart
+              name={t('jobs.mutation.sectionMarketFilter')}
+              helpText={t('jobs.mutation.marketFilterHelp')}
+              helpMode="popover"
+            >
+              <MarketFilter value={marketFilter} onChange={setMarketFilter} dealType={dealType} />
+            </SegmentPart>
+
+            <SegmentPart
+              name={t('jobs.mutation.sectionPriceChange')}
+              helpText={t('jobs.mutation.priceChangeHelp')}
+              helpMode="popover"
+            >
+              <div className="jobMutation__specFilterItem">
+                <div className="jobMutation__specFilterLabel">{t('jobs.mutation.priceChangeLabel')} (%)</div>
+                <Input
+                  type="number"
+                  aria-label={t('jobs.mutation.priceChangeLabel')}
+                  placeholder={t('jobs.mutation.priceChangePlaceholder')}
+                  value={priceChangeThreshold ?? ''}
+                  onChange={(value) => setPriceChangeThreshold(toPriceChangeThreshold(value))}
+                />
+              </div>
+            </SegmentPart>
+
+            <SegmentPart
+              name={t('jobs.mutation.sectionPaging')}
+              helpText={t('jobs.mutation.pagingHelp')}
+              helpMode="popover"
+            >
+              <PagingSettings value={paging} onChange={setPaging} wholeResultProviders={wholeResultProviders} />
+            </SegmentPart>
+
+            <SegmentPart
               name={t('jobs.mutation.sectionBlacklist')}
               helpText={t('jobs.mutation.blacklistHelp')}
               helpMode="popover"
             >
-              <TagInput
+              <WordListInput
                 value={blacklist || []}
                 placeholder={t('jobs.mutation.blacklistPlaceholder')}
-                onChange={(v) => setBlacklist([...v])}
+                onChange={setBlacklist}
               />
             </SegmentPart>
 
@@ -818,11 +904,11 @@ function JobMutator({ source }) {
               helpText={t('jobs.mutation.excludedLocationsHelp')}
               helpMode="popover"
             >
-              <TagInput
+              <WordListInput
                 aria-label={t('jobs.mutation.excludedLocations')}
                 value={excludedLocations}
                 placeholder={t('jobs.mutation.excludedLocationsPlaceholder')}
-                onChange={(value) => setExcludedLocations([...value])}
+                onChange={setExcludedLocations}
               />
             </SegmentPart>
 

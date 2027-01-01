@@ -17,6 +17,7 @@ import '@fontsource/schibsted-grotesk/latin-500.css';
 import '@fontsource/schibsted-grotesk/latin-600.css';
 import '@fontsource/jetbrains-mono/latin-400.css';
 import '@fontsource/jetbrains-mono/latin-500.css';
+import { registerServiceWorker } from './services/push/webPushClient.js';
 import './Index.less';
 
 // Semi UI uses react-dom (not react-dom/client) internally for imperative renders
@@ -26,6 +27,10 @@ semiGlobal.config.createRoot = createRoot;
 
 const container = document.getElementById('fredy');
 const root = createRoot(container);
+
+// The service worker only handles Web Push (#542). Registered on every start so the browser picks up
+// a new version of it after an update; it caches nothing, so it cannot hold back the app itself.
+registerServiceWorker();
 
 root.render(
   <HashRouter>

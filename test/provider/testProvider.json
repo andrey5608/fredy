@@ -3,6 +3,10 @@
     "url": "https://gratka.pl/nieruchomosci/domy/krakow",
     "enabled": true
   },
+  "domiporta": {
+    "url": "https://www.domiporta.pl/dom/sprzedam/malopolskie/krakow",
+    "enabled": true
+  },
   "otodom": {
     "url": "https://www.otodom.pl/pl/wyniki/sprzedaz/dom/malopolskie/krakow/krakow/krakow?ownerTypeSingleSelect=ALL",
     "enabled": true
@@ -16,13 +20,18 @@
     "url": "https://www.engelvoelkers.com/de/de/propertysearch?businessArea%5B%5D=residential&currency=EUR&hasSessionBounds=true&mapMode=place_mode&measurementSystem=metric&page=1&placeIds%5B%5D=ChIJ8_KccStOqEcRhtFXjKWPuo0&placeName=Berlin%2C%20Deutschland&propertyMarketingType%5B%5D=sale&searchMode=classic&searchRadius=0&sortingOptions%5B%5D=SALES_PRICE_DESC",
     "enabled": true
   },
+  "kensington": {
+    "url": "https://kensington-international.com/de/en/property-search?lat=52.5173885&lng=13.3951309&placeId=513147ea984eca2a4059cb694fc939424a40f00101f901d6f3000000000000c002089203064265726c696e&loc=Berlin%2C+Germany&searchText=Berlin&marketingType=buy&roomType=zimmer&minArea=130&maxPrice=850000&objectType=haus&page=1",
+    "enabled": true
+  },
   "imaxx": {
     "url": "https://www.imaxx.de/immobilien/?post_type=immomakler_object&radius=1&center&vermarktungsart%5B0%5D=kauf&typ%5B0%5D=wohnung",
     "enabled": true
   },
   "immobilienDe": {
     "url": "https://www.immobilien.de/suche?kategorie=wohnen&typ=mieten&objektart=wohnung&ort=D%C3%BCsseldorf&umkreis=15&flaeche_von=50&preis_bis=1200",
-    "enabled": true
+    "enabled": true,
+    "emptySearchUrl": "https://www.immobilien.de/suche?kategorie=wohnen&typ=mieten&objektart=wohnung&ort=D%C3%BCsseldorf&umkreis=0&flaeche_von=400&preis_bis=50"
   },
   "immowelt": {
     "url": "https://www.immowelt.de/classified-search?distributionTypes=Buy,Buy_Auction,Compulsory_Auction&estateTypes=House,Apartment&locations=AD08DE2350",
@@ -89,6 +98,10 @@
     "url": "https://www.zvg-portal.de/index.php?button=Suchen&land_abk=sh&obj_arr=3,15,16",
     "enabled": true
   },
+  "versteigerungspool": {
+    "url": "https://versteigerungspool.de/amtsgerichte/freiburg.4387/zwangsversteigerungen",
+    "enabled": true
+  },
   "flatfox": {
     "url": "https://flatfox.ch/de/search/?east=8.62&north=47.43&south=47.32&west=8.44&object_category=APARTMENT&offer_type=RENT",
     "enabled": true
@@ -129,6 +142,18 @@
   },
   "bienici": {
     "url": "https://www.bienici.com/recherche/location/paris-75000/appartement",
+    "enabled": true
+  },
+  "funda": {
+    "url": "https://www.funda.nl/zoeken/huur?selected_area=%5B%22amsterdam%22%5D",
+    "enabled": true
+  },
+  "pararius": {
+    "url": "https://www.pararius.nl/huurwoningen/amsterdam",
+    "enabled": true
+  },
+  "kamernet": {
+    "url": "https://kamernet.nl/huren/huurwoningen-amsterdam",
     "enabled": true
   }
 }

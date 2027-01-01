@@ -54,15 +54,15 @@ describe('services/debug/debugBundleService.js', () => {
   });
 
   describe('renderLogsTxt', () => {
-    it('returns an empty string when there are no rows', () => {
-      expect(svc.renderLogsTxt()).toBe('');
+    it('returns an empty string when there are no rows', async () => {
+      expect(await svc.renderLogsTxt()).toBe('');
     });
 
-    it('formats each row as [date] LEVEL: message and keeps order', () => {
+    it('formats each row as [date] LEVEL: message and keeps order', async () => {
       storedLogs.push({ id: 1, ts: 1717855200000, level: 'info', message: 'first line' });
       storedLogs.push({ id: 2, ts: 1717855201000, level: 'warn', message: 'second line' });
 
-      const out = svc.renderLogsTxt();
+      const out = await svc.renderLogsTxt();
 
       expect(out).toMatch(/\[\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\] INFO: first line/);
       expect(out).toMatch(/\[\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\] WARN: second line/);
@@ -89,6 +89,15 @@ describe('services/debug/debugBundleService.js', () => {
       // Scheme and port survive: both are things a maintainer triages against.
       expect(sys).toContain('proxyUrl: http://<redacted>:8080/');
       expect(sys).toContain('port: 9998');
+    });
+
+    it('redacts browserCdpUrl host and query token in sys.txt', async () => {
+      const sys = await svc.buildSystemInfo({
+        settings: { browserCdpUrl: 'http://browser.internal.example:9222/?token=CANARY_SECRET' },
+      });
+      expect(sys).not.toContain('CANARY_SECRET');
+      expect(sys).not.toContain('browser.internal.example');
+      expect(sys).toContain('browserCdpUrl: http://<redacted>:9222/?token=%3Credacted%3E');
     });
 
     it('redacts the host of baseUrl, which used to expose the deployment', async () => {

@@ -86,6 +86,34 @@ const baseConfig = {
   fields: { token: 'TKN', chatId: '999' },
 };
 
+describe('telegram send() - HTML escaping', () => {
+  it('escapes quotes so a scraped link cannot close the href attribute', async () => {
+    mockNodeFetch.mockResolvedValueOnce(jsonOk());
+
+    await send({
+      serviceName: 'immowelt',
+      newListings: [
+        {
+          id: 'a',
+          title: `Tom's "flat"`,
+          link: "https://example.com/a'><b>x</b>",
+          address: 'Addr',
+          price: '500€',
+          size: '50m²',
+        },
+      ],
+      notificationConfig: [baseConfig],
+      jobKey: 'Berlin',
+    });
+
+    const [, opts] = mockNodeFetch.mock.calls[0];
+    const body = JSON.parse(opts.body);
+    const html = body.text ?? body.caption;
+    expect(html).toContain("<a href='https://example.com/a&#39;&gt;&lt;b&gt;x&lt;/b&gt;'>");
+    expect(html).toContain('Tom&#39;s &quot;flat&quot;');
+  });
+});
+
 describe('telegram send() - HTTP URL path (default for .jpg / .png)', () => {
   it('POSTs JSON to sendPhoto for a .jpg image URL', async () => {
     mockNodeFetch.mockResolvedValueOnce(jsonOk());
@@ -484,42 +512,8 @@ describe('telegram send() - 429 rate limiting', () => {
     expect(mockNodeFetch.mock.calls[1][0]).toBe('https://api.telegram.org/botTKN/sendPhoto');
   }, 10000);
 
-  it('pauses every queued send for the chat while one is waiting out a 429, not just the one that got rate-limited', async () => {
-    mockGlobalFetch.mockResolvedValue(imageOk());
-    // First listing's sendPhoto gets rate-limited; the second listing's sendPhoto (queued right
-    // behind it by p-throttle) must not fire until the cooldown from the first has elapsed.
-    mockNodeFetch.mockResolvedValueOnce(rateLimited(1)).mockResolvedValueOnce(jsonOk()).mockResolvedValueOnce(jsonOk());
-
-    const secondListing = { ...singleImageListing, id: 'b', image: 'https://example.com/2.jpg' };
-    const startedAt = Date.now();
-    await send({
-      serviceName: 'immowelt',
-      newListings: [singleImageListing, secondListing],
-      notificationConfig: [baseConfig],
-      jobKey: 'Berlin',
-    });
-
-    expect(mockNodeFetch).toHaveBeenCalledTimes(3);
-    // The retry (2000ms cooldown) must have elapsed before the whole batch could finish.
-    expect(Date.now() - startedAt).toBeGreaterThanOrEqual(1900);
-  }, 10000);
-
-  it('gives up and falls back to sendMessage when retry_after is not present', async () => {
-    mockGlobalFetch.mockResolvedValue(imageOk());
-    mockNodeFetch
-      .mockResolvedValueOnce(jsonErr(429, { ok: false, error_code: 429, description: 'Too Many Requests' }))
-      .mockResolvedValueOnce(jsonOk());
-
-    await send({
-      serviceName: 'immowelt',
-      newListings: [singleImageListing],
-      notificationConfig: [baseConfig],
-      jobKey: 'Berlin',
-    });
-
-    expect(mockNodeFetch).toHaveBeenCalledTimes(2);
-    expect(mockNodeFetch.mock.calls[1][0]).toBe('https://api.telegram.org/botTKN/sendMessage');
-  });
+  // Holding back the rest of the chat, and the default pause when retry_after is missing, are
+  // covered by telegramRateLimit.test.js: the adapter uses upstream's pause queue for both.
 });
 
 describe('telegram send() - multiple chat IDs', () => {
@@ -671,27 +665,63 @@ describe('telegram send() - container log visibility', () => {
   });
 });
 
+describe('telegram send() - several channels and jobs for the same chat', () => {
+  // This fork's messages carry no job name, so each job's listing is told apart by its title.
+  const sendAs = (token, jobKey) =>
+    send({
+      serviceName: 'immoscout',
+      newListings: [{ id: '1', title: `Flat ${jobKey}`, link: 'https://ex.com' }],
+      notificationConfig: [{ id: 'telegram', fields: { token, chatId: '999' } }],
+      jobKey,
+    });
+
+  it('sends each message with the bot of its own channel', async () => {
+    mockNodeFetch.mockResolvedValue(jsonOk());
+
+    await Promise.all([sendAs('BOT_A', 'Rent'), sendAs('BOT_B', 'Buy')]);
+
+    const [[urlA, optsA], [urlB, optsB]] = mockNodeFetch.mock.calls;
+    expect(urlA).toBe('https://api.telegram.org/botBOT_A/sendMessage');
+    expect(JSON.parse(optsA.body).text).toContain('Flat Rent');
+    expect(urlB).toBe('https://api.telegram.org/botBOT_B/sendMessage');
+    expect(JSON.parse(optsB.body).text).toContain('Flat Buy');
+  });
+
+  it('names the right job when two jobs share a bot and a message fails', async () => {
+    const { default: logger } = await import('../../lib/services/logger.js');
+    const error = vi.spyOn(logger, 'error').mockImplementation(() => {});
+    mockNodeFetch.mockResolvedValue(jsonErr(400, { description: 'Bad Request' }));
+
+    await sendAs('TKN', 'Rent');
+    await sendAs('TKN', 'Buy');
+
+    expect(error).toHaveBeenCalledTimes(2);
+    expect(error.mock.calls[0][0]).toContain("API error for 'Rent'");
+    expect(error.mock.calls[1][0]).toContain("API error for 'Buy'");
+  });
+});
+
 describe('telegram send() - config validation', () => {
-  it('throws when telegram adapter config is missing', () => {
-    expect(() =>
+  it('throws when telegram adapter config is missing', async () => {
+    await expect(
       send({
         serviceName: 's',
         newListings: [],
         notificationConfig: [],
         jobKey: 'k',
       }),
-    ).toThrow(/configuration missing/);
+    ).rejects.toThrow(/configuration missing/);
   });
 
-  it('throws when token or chatId is missing', () => {
-    expect(() =>
+  it('throws when token or chatId is missing', async () => {
+    await expect(
       send({
         serviceName: 's',
         newListings: [],
         notificationConfig: [{ id: 'telegram', fields: { token: '' } }],
         jobKey: 'k',
       }),
-    ).toThrow(/token.*chatId/);
+    ).rejects.toThrow(/token.*chatId/);
   });
 });
 

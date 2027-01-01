@@ -6,8 +6,9 @@
 import { Radio, RadioGroup, Select } from '@douyinfe/semi-ui-19';
 
 import FilterSelect from './FilterSelect.jsx';
+import KeyFactsFilter from './KeyFactsFilter.jsx';
 import FilterDrawer, { FilterGroup, FilterHelp } from '../filters/FilterDrawer.jsx';
-import { COMMUTE_OPTIONS } from '../transit/travelTimeFormat.js';
+import TravelTimeFilter from '../transit/TravelTimeFilter.jsx';
 import {
   DOWNSTREAM_FILTER_STEPS,
   FILTERABLE_TECHNOLOGIES,
@@ -32,7 +33,8 @@ import { useTranslation } from '../../services/i18n/i18n.jsx';
  *
  * The controls are the ones that were there, with their help text, grouped by the question they
  * answer. Two of them still appear only once they can mean something: affordability needs a finance
- * profile to measure against, a commute needs an address to measure from.
+ * profile to measure against, a commute needs an address to measure from. The key facts come first,
+ * because they are what people narrow a long list by most.
  *
  * @param {Object} props
  * @param {boolean} props.visible
@@ -42,9 +44,12 @@ import { useTranslation } from '../../services/i18n/i18n.jsx';
  * @param {{id: string, name: string}[]} [props.jobs]
  * @param {{id: string, name: string}[]} [props.providers]
  * @param {string[]|null} [props.availableProviders]
+ * @param {string[]} [props.currencies] The currencies of the listings in view, the most common first.
  * @param {boolean} props.financeComplete
  * @param {string} props.affordabilityHelp
- * @param {boolean} props.hasAddresses
+ * @param {import('../transit/travelTimeFormat.js').CommuteDestination[]} [props.commuteDestinations] The
+ *   addresses a travel time filter can be set on, as `commuteDestinations` builds them from the
+ *   user's addresses. Empty hides the control.
  * @param {boolean} [props.connectivityEnabled]
  * @param {() => void} props.onAffordabilityUsed
  * @param {(kind: 'downstream'|'fiber'|'mobile') => void} props.onConnectivityFilterUsed
@@ -58,13 +63,15 @@ export default function ListingsFilterPanel({
   jobs = [],
   providers = [],
   availableProviders = null,
+  currencies = [],
   financeComplete,
   affordabilityHelp,
-  hasAddresses,
+  commuteDestinations = [],
   connectivityEnabled = false,
   onAffordabilityUsed,
   onConnectivityFilterUsed,
 }) {
+  const hasAddresses = commuteDestinations.length > 0;
   const t = useTranslation();
   const activeCount = countActiveFilters(values);
   const visibleProviders = filterConfiguredProviders(providers, jobs, values.job, values.provider, availableProviders);
@@ -76,6 +83,8 @@ export default function ListingsFilterPanel({
       activeCount={activeCount}
       onClearAll={() => onChange(clearAllFilters())}
     >
+      <KeyFactsFilter values={values} onChange={onChange} currencies={currencies} />
+
       <FilterGroup title={t('listings.filterGroupShow')}>
         <FilterHelp>{t('listings.filterActivityHelp')}</FilterHelp>
         <RadioGroup
@@ -151,22 +160,14 @@ export default function ListingsFilterPanel({
           {/* Only offered once there is an address to measure a commute against, the same way the
               affordability filter waits for a finance profile. */}
           {hasAddresses && (
-            <FilterSelect
-              help={t('listings.filterCommuteHelp')}
-              placeholder={t('listings.filterCommutePlaceholder')}
-              showClear
-              onChange={(val) => onChange({ commute: val ?? null, page: 1 })}
-              value={values.commute}
-              style={{ width: '100%' }}
-            >
-              {COMMUTE_OPTIONS.map(({ mode, minutes }) =>
-                minutes.map((max) => (
-                  <Select.Option key={`${mode}:${max}`} value={`${mode}:${max}`}>
-                    {t('listings.filterCommuteOption', { mode: t(`travelTime.mode.${mode}`), minutes: max })}
-                  </Select.Option>
-                )),
-              )}
-            </FilterSelect>
+            <>
+              <FilterHelp>{t('listings.filterCommuteHelp')}</FilterHelp>
+              <TravelTimeFilter
+                destinations={commuteDestinations}
+                value={values.commute}
+                onChange={(value) => onChange({ commute: value, page: 1 })}
+              />
+            </>
           )}
         </FilterGroup>
       )}

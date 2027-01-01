@@ -13,13 +13,14 @@ const USER = { id: 'user-1', username: 'alice', isAdmin: false };
 let passwordHash;
 
 vi.mock('../../lib/services/storage/userStorage.js', () => ({
-  getUserWithSecretsByUsername: (name) => (name === USER.username ? { ...USER, password: passwordHash } : null),
+  getUserWithSecretsForLogin: (name) => (name === USER.username ? { ...USER, password: passwordHash } : null),
   getUser: (id) => (id === USER.id ? USER : null),
   setLastLoginToNow: vi.fn(),
   updatePasswordHash: vi.fn(),
 }));
+vi.mock('../../lib/services/storage/passkeyStorage.js', () => ({ getPasskeyOfUser: () => null }));
 vi.mock('../../lib/services/storage/settingsStorage.js', () => ({ getSettings: vi.fn(async () => ({})) }));
-vi.mock('../../lib/services/tracking/Tracker.js', () => ({ trackDemoAccessed: vi.fn() }));
+vi.mock('../../lib/services/tracking/Tracker.js', () => ({ trackDemoAccessed: vi.fn(), trackPoi: vi.fn() }));
 vi.mock('../../lib/services/tour/tourService.js', () => ({ cancelTourOnLogout: vi.fn() }));
 vi.mock('../../lib/services/logger.js', () => ({ default: { error: vi.fn(), info: vi.fn(), warn: vi.fn() } }));
 

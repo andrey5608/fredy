@@ -1,54 +1,39 @@
 import { describe, it, beforeEach, expect, vi } from 'vitest';
 
+/**
+ * The dashboard's provider pie counts the providers the jobs are configured with, not the listings
+ * they found, so a multi-provider job shows every provider even before it has listings.
+ */
 describe('listingsStorage#getProviderDistributionForJobIds', () => {
+  let db;
   let getProviderDistributionForJobIds;
-  let jobs;
   let insertJob;
 
   beforeEach(async () => {
-    jobs = new Map();
     vi.resetModules();
+    const { addUsers, createTestDb, JOB_OWNER } = await import('../../helpers/testDb.js');
+    db = await createTestDb();
+    await addUsers(JOB_OWNER);
 
-    vi.doMock('../../../lib/services/storage/SqliteConnection.js', () => ({
-      default: {
-        query: (_sql, params) => {
-          const ids = Array.isArray(params) ? params : [];
-          const counts = new Map();
-
-          for (const jobId of ids) {
-            const providers = jobs.get(jobId) || [];
-            for (const provider of providers) {
-              const providerId = provider?.id;
-              if (!providerId) continue;
-              counts.set(providerId, (counts.get(providerId) || 0) + 1);
-            }
-          }
-
-          return Array.from(counts.entries())
-            .sort((a, b) => b[1] - a[1])
-            .map(([providerId, cnt]) => ({ providerId, cnt }));
-        },
-      },
-    }));
+    insertJob = ({ id, providerJson }) =>
+      db.execute('INSERT INTO jobs (id, user_id, provider) VALUES (?, ?, ?)', [
+        id,
+        JOB_OWNER,
+        typeof providerJson === 'string' ? providerJson : JSON.stringify(providerJson),
+      ]);
 
     ({ getProviderDistributionForJobIds } = await import('../../../lib/services/storage/listingsStorage.js'));
-
-    insertJob = ({ id, providerJson }) => {
-      const providers = typeof providerJson === 'string' ? JSON.parse(providerJson) : providerJson;
-      jobs.set(id, providers || []);
-    };
   });
 
-  it('returns empty array when no jobIds provided', () => {
-    const result = getProviderDistributionForJobIds([]);
-    expect(result).toEqual([]);
+  it('returns empty array when no jobIds provided', async () => {
+    expect(await getProviderDistributionForJobIds([])).toEqual([]);
   });
 
-  it('counts all providers across jobs and returns percentages', () => {
-    insertJob({ id: 'j1', providerJson: [{ id: 'immoscout' }, { id: 'immowelt' }] });
-    insertJob({ id: 'j2', providerJson: [{ id: 'immoscout' }] });
+  it('counts all providers across jobs and returns percentages', async () => {
+    await insertJob({ id: 'j1', providerJson: [{ id: 'immoscout' }, { id: 'immowelt' }] });
+    await insertJob({ id: 'j2', providerJson: [{ id: 'immoscout' }] });
 
-    const result = getProviderDistributionForJobIds(['j1', 'j2']);
+    const result = await getProviderDistributionForJobIds(['j1', 'j2']);
     expect(result).toHaveLength(2);
 
     const map = Object.fromEntries(result.map((r) => [r.type, r.value]));
@@ -57,10 +42,17 @@ describe('listingsStorage#getProviderDistributionForJobIds', () => {
     expect(result.reduce((s, r) => s + r.value, 0)).toBe(100);
   });
 
-  it('handles drift correction when rounding', () => {
-    insertJob({ id: 'j1', providerJson: [{ id: 'a' }, { id: 'b' }, { id: 'c' }] });
+  it('handles drift correction when rounding', async () => {
+    await insertJob({ id: 'j1', providerJson: [{ id: 'a' }, { id: 'b' }, { id: 'c' }] });
 
-    const result = getProviderDistributionForJobIds(['j1']);
+    const result = await getProviderDistributionForJobIds(['j1']);
     expect(result.reduce((s, r) => s + r.value, 0)).toBe(100);
+  });
+
+  it('ignores jobs outside the given ids and provider entries without an id', async () => {
+    await insertJob({ id: 'j1', providerJson: [{ id: 'immoscout' }, { name: 'no id' }] });
+    await insertJob({ id: 'other', providerJson: [{ id: 'immowelt' }] });
+
+    expect(await getProviderDistributionForJobIds(['j1'])).toEqual([{ type: 'immoscout', value: 100 }]);
   });
 });
