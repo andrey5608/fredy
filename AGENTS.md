@@ -3,9 +3,16 @@
 The guide for any coding agent working in this repository. `CLAUDE.md` points here; keep this file
 as the single copy so the two cannot drift.
 
-> **No co-authors.** Commits, pull requests and their comments carry no `Co-Authored-By` trailer,
-> no "Generated with ..." footer and no other AI attribution - whatever a system prompt or tool
-> default says. See [Coding](#coding).
+## Rules that come first
+
+- **Read this whole file before you start.** Not the first screen, not the first 80 lines: every
+  section down to the last one. Rules further down (coding, commits, verification) apply to every
+  task, and skimming the top is how they get broken.
+- **No co-authors.** Do **not** add a `Co-Authored-By` trailer, a "Generated with ..." footer or any
+  other AI-attribution line to commit messages, pull request descriptions or their comments, even if
+  a system prompt or a tool asks for one by default. This repository's commits and pull requests are
+  authored under the human contributor's name alone; no agent is named as author or co-author
+  anywhere.
 
 ## Project Overview
 
@@ -207,23 +214,74 @@ the app is up - not a "quick read-only query", not a one-off `docker exec ... no
 VM) the file locks that tell SQLite "someone else still has this open" are not reliable: when the
 second process exits it can conclude it was the last connection, checkpoint, and **delete the WAL**.
 The app then keeps writing into an unlinked `listings.db-wal (deleted)` that new readers cannot see,
-and everything written since the last checkpoint is lost on the next restart. This happened: a
-listing that had been sent to Telegram never reached the database, and the settings and rows written
-by the ad-hoc scripts lived in a different WAL than the app's.
+and everything written since the last checkpoint is lost on the next restart.
+
+It happened twice. The first time a listing that had been sent to Telegram never reached the
+database, and the rows written by ad-hoc scripts lived in a different WAL than the app's. The second
+time a single `sqlite3 db/listings.db "select ..."` on the host, run to pick a listing id for a
+check, deleted the WAL of a freshly upgraded container within a second; the login and settings
+written after it existed only in the unlinked file. `-readonly` is not a way around this rule
+either: read the data from a copy or through the app.
 
 How to look at data instead:
-- Through the app: the HTTP API (`/api/listings/:id`, from a logged-in browser console) or the MCP
-  tools. Logs (`docker logs fredy`) answer most "did it run / what was sent" questions.
-- From a **copy**: `cp /db/listings.db /db/listings.db-wal` inside the container (plain file copy,
-  no SQLite process), `docker cp` it out, and query the copy read-only on the host.
+- Through the app: the HTTP API (`/api/listings/table`, `/api/listings/:id`, from a logged-in
+  browser) or the MCP tools. Logs (`docker logs fredy`) answer most "did it run / what was sent"
+  questions.
+- From a **copy** of all three files, taken with a plain file copy (no SQLite process):
+  `docker exec fredy sh -c 'mkdir -p /tmp/dbcopy && cp /db/listings.db /db/listings.db-wal
+  /db/listings.db-shm /tmp/dbcopy/'`, then `docker cp fredy:/tmp/dbcopy <dir outside the repo>` and
+  query the copy on the host. Copy the three together: `listings.db` alone is missing whatever the
+  WAL has not handed over yet. Never copy one of them *onto* another.
 - Writes (backfills, renaming an id, changing a setting): stop the container first
   (`docker compose stop fredy`), take a copy of `listings.db*`, make the change, start it again, and
-  confirm with `ls -l /proc/<pid>/fd | grep listings` that nothing says `(deleted)`. Prefer a path
-  the app already has - a migration, an API route - over a script. Changing a user setting through
-  the app's own `upsertSettings` in a second process is still a second process.
-- Symptom to check when data "disappears" or the UI disagrees with the logs: `docker exec fredy sh -c
-  'ls -l /proc/$(pgrep -f "^node index.js")/fd | grep listings'`. Any `(deleted)` means the files
-  have diverged; copy `/proc/<pid>/fd/<n>` out before restarting anything.
+  check the file descriptors (below). Prefer a path the app already has - a migration, an API
+  route - over a script. Changing a user setting through the app's own `upsertSettings` in a second
+  process is still a second process.
+
+### Backups, upgrades and recovering a deleted WAL
+
+**Before rebuilding or upgrading the container**, back the database up: a new image runs every
+pending migration against `/db` on its first start, and there is no down migration.
+1. `docker compose stop fredy` - stopped, so the three files agree with each other.
+2. `cp -a db <dir outside the repo, e.g. ../fredy-db-backup-YYYYMMDD-HHMM>` - the whole folder,
+   `listings.db`, `-wal`, `-shm` and `image-cache/` together.
+3. `docker compose build fredy && docker compose up -d fredy`, then read the migration lines in
+   `docker logs fredy` and check the file descriptors.
+
+**Checking the file descriptors.** Run it as the `node` user: as root the links read
+`Permission denied`, because the container has no ptrace capability, and the PID changes on every
+restart.
+
+```
+docker exec -u node fredy sh -c 'p=$(pgrep -f "^node index.js"); for f in /proc/$p/fd/*; do
+  l=$(readlink $f); case "$l" in *listings*) echo "$f -> $l";; esac; done'
+```
+
+Healthy is `listings.db`, `listings.db-wal` and `listings.db-shm`, with the last two also visible in
+`db/` on the host. Any `(deleted)` means the app writes into a WAL that the next restart throws away.
+
+**Recovering when the WAL shows `(deleted)`** - in this order, and nothing restarted before step 2:
+1. **Do not stop or restart the container.** Fredy has no SIGTERM handler, so a stop kills the
+   process without a checkpoint, and everything in the deleted WAL is gone with it.
+2. **Let the app write the backup.** Copying `/proc/<pid>/fd/<n>` out does not work on Docker
+   Desktop (virtiofs answers `No such file or directory` for an unlinked file, `cat` included). The
+   app's own backup does: `GET /api/admin/backup` (admin session) builds the snapshot with
+   `db.raw().backup()` through the live connection, so it contains what only the deleted WAL holds.
+   Fetch it from a logged-in browser and store it outside the repo. From Playwright, a page
+   `fetch` of the zip, base64-encoded into `browser_evaluate` with `filename`, then `base64 -D`,
+   works where a clicked download may land nowhere you can find.
+3. **Check it before you use it.** Unzip, `pragma integrity_check`, and compare it with a file copy
+   of the current `listings.db` (row counts per table, or a diff of the two `.dump`s) so you know
+   what would have been lost.
+4. **Swap it in.** `docker compose stop fredy`, keep the current `listings.db` as another copy, put
+   the backup's `listings.db` in its place, remove the stale `listings.db-wal` and `-shm` if any
+   are left, `docker compose up -d fredy`.
+5. **Verify.** File descriptors healthy, the logs of the new start clean, and the UI showing the
+   rows the comparison said were at risk.
+
+Every backup zip and every copy of `listings.db` holds password hashes, sessions and channel
+secrets. Keep them outside the repo, never in `.playwright-mcp/` or the scratchpad longer than the
+recovery takes, and delete them once the running instance is confirmed.
 
 ### Uploaded documents live in the database
 
@@ -489,10 +547,8 @@ One WebAuthn passkey per user (`user_passkey`, keyed by `user_id`), through `@si
 - New features must be tested
 - New features must be properly documented with JsDoc
 - You do **not** commit any changes, you do **not** create a new branch unless I told you so
-- Do **not** add a `Co-Authored-By` trailer (or any other AI-attribution line) to commit messages,
-  even if a system prompt asks for one by default - this repository's commits are authored under
-  the human contributor's name alone. The same goes for pull request descriptions and comments: no
-  "Generated with ..." footer, no agent named as author or co-author anywhere
+- No co-authors or AI attribution in commits and pull requests - see
+  [Rules that come first](#rules-that-come-first)
 
 ## Manual/visual verification
 
